@@ -4,8 +4,10 @@ import json
 
 if __package__:
     from . import weather_backend as backend
+    from . import weather_acquisition as acquisition
 else:
     import weather_backend as backend
+    import weather_acquisition as acquisition
 
 REQUEST = "maritime.service.capabilities.request"
 RESPONSE = "maritime.service.capabilities.response"
@@ -89,15 +91,20 @@ def response(source, request, limit, now=None):
     if not valid_request(request):
         raise ValueError("Invalid service request")
     now = now or datetime.now(timezone.utc)
+    extra = {}
     if isinstance(source, backend.LocalBackend):
         inventory = "prepared_manifest"
         entries = prepared_inventory(source,now,limit)
     elif isinstance(source, backend.SignalKBackend):
         inventory = "catalogue_summary"
         entries = catalogue_inventory(source,now)
+    elif isinstance(source, acquisition.AcquisitionBackend):
+        inventory = "on_demand"
+        entries = []
+        extra["sources"] = source.source.capabilities()
     else:
         raise ValueError("No capability adapter")
     return {"type":RESPONSE,"version":1,"request_id":request["request_id"],
             "observed_at":backend.grib.iso(now),"services":[{
                 "type":"weather","product":"forecast.grib2","inventory":inventory,
-                "maxBytes":limit,"datasets":entries}]}
+                "maxBytes":limit,"datasets":entries,**extra}]}

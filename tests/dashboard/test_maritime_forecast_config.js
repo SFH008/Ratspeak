@@ -39,3 +39,18 @@ test('manifest fields not exactly represented cannot be applied or declared comp
     assert.equal(config.settings(config.entries(partial)[0],now),null);
     assert.equal(config.assess(partial,w,now).state,'mismatch');
 });
+test('on-demand constraints are advisory, not a prepared file or guaranteed availability',()=>{
+    const reply={services:[{inventory:'on_demand',maxBytes:1048576,datasets:[],sources:[{
+        model:'GFS',sourceId:'NOAA:NCEP:GFS-0.25',parameters:['wind','pressure'],
+        resolutionDegrees:.25,maxTimes:25,maxForecastHour:384,hourlyThrough:120,
+        maxGridValues:2000000,coverage:'aligned_nonwrapping_regional'}]}]};
+    const req={...w,model:'GFS',resolutionDegrees:.25};
+    assert.equal(config.entries(reply).length,0);
+    assert.equal(config.assess(reply,req,now).state,'unknown');
+    assert.match(config.assess(reply,req,now).message,/on-demand/);
+    for(const override of [{model:'ICON-EU'},{resolutionDegrees:.0625},
+        {bounds:{...req.bounds,west:-5.01}},{forecastHours:25},{maxBytes:2097152},
+        {forecastHours:144,stepHours:8}]){
+        assert.equal(config.assess(reply,{...req,...override},now).state,'mismatch');
+    }
+});

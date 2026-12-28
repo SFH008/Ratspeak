@@ -90,7 +90,7 @@
             const reply=cap.get(r.destination),row=text('article','','mp-row'),info=text('div',''),actions=text('div','','mp-actions');
             info.append(text('h3',r.name),text('p',r.destination,'mp-identity'),text('p',seen(r),'mw-note'));
             if(reply){
-                const models=[...new Set(reply.services.flatMap(s=>s.datasets.map(d=>d.model)))];
+                const models=[...new Set(reply.services.flatMap(s=>[...s.datasets,...(s.inventory==='on_demand'?s.sources:[])].map(d=>d.model)))];
                 info.append(text('p',models.length?models.join(' · '):'No current datasets reported','mw-note'),
                     text('p','Capabilities reported '+reply.observedAt+' · signature evidence unavailable in client API','mw-note'));
             }else info.append(text('p','Capabilities not yet read','mw-note'));
@@ -126,6 +126,14 @@
                             (d.size?' · '+d.size.toLocaleString()+' bytes':''),'mw-note'));
                     if(Date.parse(d.to)<Date.now()||(service.inventory==='prepared_manifest'&&Date.parse(d.from)<Date.now()))
                         item.append(text('p','Reported forecast window has expired or started; request fresh capability information.','mw-note'));
+                    detail.append(item);
+                }
+                for(const service of reply.services)if(service.inventory==='on_demand')for(const source of service.sources){
+                    const item=text('div','','mp-dataset');
+                    item.append(text('strong',source.model+' · On demand'),
+                        text('p',source.sourceId+' · '+source.parameters.join(' · ')+' · '+source.resolutionDegrees+'°','mw-note'),
+                        text('p','Aligned regional area · up to '+source.maxTimes+' valid times per request','mw-note'),
+                        text('p','Source run, forecast availability and file size checked only when requested.','mw-note'));
                     detail.append(item);
                 }
                 row.append(detail);

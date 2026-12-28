@@ -56,3 +56,20 @@ class CapabilitiesTests(unittest.TestCase):
             row=cap.prepared_inventory(backend.LocalBackend(root),now,65536)[0]
             self.assertNotIn("stepHours",row)
             self.assertFalse(row["parametersExact"])
+
+    def test_on_demand_capabilities_do_not_fetch(self):
+        from services.maritime import weather_acquisition as acquisition, weather_gfs as gfs
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            opener=Mock()
+            source=gfs.GfsSource(opener=opener)
+            worker=acquisition.AcquisitionBackend(source,acquisition.SubsetCache(root/"cache"))
+            request={"type":cap.REQUEST,"version":1,"request_id":"d"*32}
+            reply=cap.response(worker,request,65536)["services"][0]
+            self.assertEqual(reply["inventory"],"on_demand")
+            self.assertEqual(reply["datasets"],[])
+            self.assertEqual(reply["sources"][0]["model"],"GFS")
+            self.assertEqual(reply["sources"][0]["maxTimes"],25)
+            self.assertEqual(reply["sources"][0]["resolutionDegrees"],.25)
+            self.assertEqual(reply["maxBytes"],65536)
+            opener.open.assert_not_called()

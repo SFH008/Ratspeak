@@ -296,6 +296,7 @@ def main():
     sk = modes.add_parser("signalk",help="Optional Signal K dataset export adapter")
     sk.add_argument("--base",default="http://127.0.0.1:3000")
     sk.add_argument("--token-file",required=True,type=Path)
+    modes.add_parser("gfs",help="On-demand NOAA GFS regional GRIB2 acquisition")
     args = parser.parse_args()
     if args.service_name and (not args.service_name.strip() or len(args.service_name.encode("utf-8")) > 40
                              or not args.service_name.isprintable()):
@@ -306,8 +307,22 @@ def main():
     if not 1024<=args.port<=65535 or not 1<=args.max_bytes<=backend.grib.MAX_RESPONSE_BYTES:
         parser.error("Invalid port or maximum file budget")
     os.umask(0o077)
-    data_backend = (backend.LocalBackend(args.directory) if args.backend == "local"
-                    else backend.SignalKBackend(args.base,args.token_file))
+    if args.backend == "local":
+        data_backend = backend.LocalBackend(args.directory)
+    elif args.backend == "signalk":
+        data_backend = backend.SignalKBackend(args.base,args.token_file)
+    else:
+        if __package__:
+            from . import weather_acquisition as acquisition, weather_gfs as gfs
+        else:
+            import weather_acquisition as acquisition
+            import weather_gfs as gfs
+        # The provider state lock protects this single-writer cache during jobs.
+        args.state.mkdir(mode=0o700,parents=True,exist_ok=True)
+        if args.state.stat().st_mode & 0o077:
+            parser.error("Provider state directory must be private")
+        data_backend = acquisition.AcquisitionBackend(
+            gfs.GfsSource(), acquisition.SubsetCache(args.state/"acquisition-cache"))
     serve(args,data_backend)
 
 

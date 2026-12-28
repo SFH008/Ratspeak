@@ -53,6 +53,26 @@
             &&(d.parameters===undefined||(Array.isArray(d.parameters)&&d.parameters.length<=32&&
                 d.parameters.every(v=>typeof v==='string'&&v.length>0&&v.length<=64)));
     }
+    function validSource(s){
+        return !!s&&validModel(s.model)&&typeof s.sourceId==='string'&&
+            /^[A-Za-z0-9][A-Za-z0-9:._/-]{0,127}$/.test(s.sourceId)&&
+            Array.isArray(s.parameters)&&s.parameters.length>0&&s.parameters.length<=32&&
+            new Set(s.parameters).size===s.parameters.length&&
+            s.parameters.every(p=>typeof p==='string'&&p.length>0&&p.length<=64)&&
+            Number.isFinite(s.resolutionDegrees)&&s.resolutionDegrees>=.001&&s.resolutionDegrees<=180&&
+            Number.isInteger(s.maxTimes)&&s.maxTimes>=2&&s.maxTimes<=385&&
+            Number.isInteger(s.maxForecastHour)&&s.maxForecastHour>=1&&s.maxForecastHour<=384&&
+            Number.isInteger(s.hourlyThrough)&&s.hourlyThrough>=1&&s.hourlyThrough<=s.maxForecastHour&&
+            Number.isSafeInteger(s.maxGridValues)&&s.maxGridValues>0&&
+            s.coverage==='aligned_nonwrapping_regional';
+    }
+    function validWeather(s){
+        if(!s||s.type!=='weather'||s.product!=='forecast.grib2'||!Number.isSafeInteger(s.maxBytes)||
+            s.maxBytes<=0||!Array.isArray(s.datasets)||s.datasets.length>12||!s.datasets.every(validDataset))return false;
+        if(s.inventory==='on_demand')return s.datasets.length===0&&Array.isArray(s.sources)&&
+            s.sources.length>0&&s.sources.length<=12&&s.sources.every(validSource);
+        return ['prepared_manifest','catalogue_summary'].includes(s.inventory);
+    }
     function latestCapabilities(rows,owner,provider,now=Date.now()){
         owner=address(owner);provider=address(provider);
         if(!Array.isArray(rows)) throw new TypeError('Invalid message history');
@@ -70,9 +90,7 @@
                 (row.attachments!=null&&(!Array.isArray(row.attachments)||row.attachments.length!==0))||
                 !Number.isFinite(stamp(m.observed_at))||stamp(m.observed_at)>now+300000||
                 !Array.isArray(m.services)||m.services.length>12) continue;
-            const weather=m.services.filter(s=>s&&s.type==='weather'&&s.product==='forecast.grib2'&&
-                ['prepared_manifest','catalogue_summary'].includes(s.inventory)&&Number.isSafeInteger(s.maxBytes)&&
-                s.maxBytes>0&&Array.isArray(s.datasets)&&s.datasets.length<=12&&s.datasets.every(validDataset));
+            const weather=m.services.filter(validWeather);
             if(!weather.length) continue;
             const candidate={requestId:m.request_id,observedAt:m.observed_at,services:weather};
             if(replies.has(m.request_id)&&JSON.stringify(replies.get(m.request_id))!==JSON.stringify(candidate))

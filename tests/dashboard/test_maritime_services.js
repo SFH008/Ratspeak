@@ -45,3 +45,19 @@ test('native peer snapshot uses LXMF hash and last_seen, not identity hash or fi
         [b,'Atlantic Weather Service',200,null],[c,'OMCN Weather Development',150,null]
     ]);
 });
+test('correlated on-demand capability accepts source limits without inventing datasets',()=>{
+    const source={model:'GFS',sourceId:'NOAA:NCEP:GFS-0.25',parameters:['wind','pressure'],
+        resolutionDegrees:.25,maxTimes:25,maxForecastHour:384,hourlyThrough:120,maxGridValues:2000000,
+        coverage:'aligned_nonwrapping_regional'};
+    const rows=[{direction:'outbound',source:a,destination:b,content:JSON.stringify({
+        type:'maritime.service.capabilities.request',version:1,request_id:c})},
+        {direction:'inbound',source:b,destination:a,content:JSON.stringify({
+            type:'maritime.service.capabilities.response',version:1,request_id:c,
+            observed_at:'2026-12-28T15:00:00Z',services:[{type:'weather',product:'forecast.grib2',
+                inventory:'on_demand',maxBytes:65536,datasets:[],sources:[source]}]})}];
+    const now=Date.parse('2026-12-28T15:01:00Z');
+    assert.deepEqual(service.latestCapabilities(rows,a,b,now).services[0].sources,[source]);
+    const bad=JSON.parse(rows[1].content);bad.services[0].sources[0].maxTimes=0;
+    rows[1].content=JSON.stringify(bad);
+    assert.equal(service.latestCapabilities(rows,a,b,now),null);
+});

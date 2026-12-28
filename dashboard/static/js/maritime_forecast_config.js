@@ -16,6 +16,26 @@
     function entries(reply){
         return (reply?.services||[]).flatMap(service=>service.datasets.map(d=>({d,kind:service.inventory,maxBytes:service.maxBytes})));
     }
+    function sources(reply){
+        return (reply?.services||[]).filter(s=>s.inventory==='on_demand')
+            .flatMap(s=>s.sources.map(d=>({d,maxBytes:s.maxBytes})));
+    }
+    function sourceFailures(d,w,maxBytes){
+        const why=[],b=box(w),r=d.resolutionDegrees,[west,south,east,north]=b;
+        const want=upper(w.model);
+        if(want&&want!=='AUTO'&&want!==upper(d.model))why.push('model');
+        if(w.maxBytes>maxBytes)why.push('provider maximum file budget');
+        if(!w.parameters.every(p=>d.parameters.includes(p)))why.push('parameters');
+        if(w.resolutionDegrees!==r)why.push('grid resolution');
+        if(!(west>=-180&&east<180&&south>=-90&&north<=90&&east-west<180&&
+             east-west>=r&&north-south>=r&&b.every(v=>Number.isInteger(v/r))))why.push('aligned regional area');
+        const times=w.forecastHours/w.stepHours+1;
+        if(!Number.isInteger(times)||times>d.maxTimes||w.forecastHours>d.maxForecastHour)why.push('forecast time limit');
+        if(w.forecastHours>d.hourlyThrough&&w.stepHours%3!==0)why.push('long-range interval');
+        const fields=w.parameters.reduce((n,p)=>n+(p==='wind'?2:1),0);
+        if(((east-west)/r+1)*((north-south)/r+1)*times*fields>d.maxGridValues)why.push('grid value limit');
+        return why;
+    }
     function settings(entry,now=Date.now()){
         const {d,kind}=entry,h=duration(d);
         if(kind!=='prepared_manifest'||!fresh(d,kind,now)||d.parametersExact!==true||
@@ -30,7 +50,13 @@
     function assess(reply,w,now=Date.now()){
         if(!reply)return {state:'unknown',message:'No provider capability reply read. Configure manually.'};
         const want=upper(w.model),b=box(w),reports=entries(reply),failures=[];
-        if(!reports.length)return {state:'mismatch',message:'No forecast datasets were listed in this capability reply.'};
+        const dynamic=sources(reply);
+        if(!reports.length&&!dynamic.length)return {state:'mismatch',message:'No forecast datasets were listed in this capability reply.'};
+        for(const {d,maxBytes} of dynamic){
+            const why=sourceFailures(d,w,maxBytes);
+            if(!why.length)return {state:'unknown',message:'Matches reported on-demand source constraints. Actual run, forecast coverage, interval and file size are checked when requested.'};
+            failures.push({why,model:upper(d.model),sameModel:!want||want==='AUTO'||want===upper(d.model)});
+        }
         let incomplete=false;const matches=[];
         for(const entry of reports){
             const {d,kind,maxBytes}=entry,why=[];
@@ -93,7 +119,7 @@
                 selectKey=inventoryKey;
                 const prev=model.value;
                 model.replaceChildren();option(model,fallback[0].label,'AUTO');
-                const offered=[...new Set(reported.map(e=>upper(e.d.model)).filter(m=>m&&m!=='AUTO'))];
+                const offered=[...new Set([...reported,...sources(reply)].map(e=>upper(e.d.model)).filter(m=>m&&m!=='AUTO'))];
                 if(offered.length){const g=group('Reported by this provider',model);for(const m of offered)option(g,m,m);}
                 const other=fallback.slice(1).filter(o=>!offered.includes(o.value));
                 if(prev&&prev!=='AUTO'&&!offered.includes(prev)&&!other.some(o=>o.value===prev))other.push({value:prev,label:prev});
@@ -104,12 +130,12 @@
                 choices.forEach((e,i)=>option(picker,e.d.model+' · '+e.d.resolutionDegrees+'° · '+e.d.stepHours+' h · '+e.d.size.toLocaleString()+' B · '+e.d.from+' – '+e.d.to,String(i)));
                 picker.value='';
             }
-            const params=[...new Set(reported.flatMap(e=>e.d.parameters||[]))];
-            const resolutions=[...new Set(reported.map(e=>e.d.resolutionDegrees).filter(x=>x!==undefined))];
+            const params=[...new Set([...reported,...sources(reply)].flatMap(e=>e.d.parameters||[]))];
+            const resolutions=[...new Set([...reported,...sources(reply)].map(e=>e.d.resolutionDegrees).filter(x=>x!==undefined))];
             const steps=[...new Set(reported.map(e=>e.d.stepHours).filter(x=>x!==undefined))];
             $('mf-reported').textContent=reply?'Reported '+reply.observedAt+' · parameters: '+(params.join(', ')||'not confirmed')+
                 ' · grids: '+(resolutions.length?resolutions.join('°, ')+'°':'not confirmed')+
-                ' · intervals: '+(steps.length?steps.join(', ')+' h':'not confirmed'):'No capabilities read for this provider. Manual configuration remains available.';
+                ' · intervals: '+(steps.length?steps.join(', ')+' h':sources(reply).length?'checked on request':'not confirmed')+(sources(reply).length?' · on-demand source':''):'No capabilities read for this provider. Manual configuration remains available.';
             const w=read(),result=ready(w)?assess(reply,w,now):{state:'unknown',message:'Complete the forecast settings to check compatibility.'};
             const currentKey=key(snap,w);
             if(currentKey!==shownKey){shownKey=currentKey;ack.checked=false;ackKey='';}
