@@ -37,12 +37,12 @@ function _syncUnreadBadge(count) {
 }
 window.setMessageUnreadSource = setMessageUnreadSource;
 // Activity lives in Ratspeak Core.
-var VIEWS = ['dashboard', 'message', 'channels', 'calls', 'contacts', 'identity', 'peers', 'games', 'settings'];
+var VIEWS = ['dashboard', 'message', 'channels', 'calls', 'contacts', 'identity', 'peers', 'games', 'weather', 'settings'];
 
 // Tab-bar destinations use replaceState; MORE_VIEWS open from the Menu tab's sheet.
-var TAB_VIEWS = ['peers', 'message', 'channels', 'calls', 'contacts', 'identity', 'games', 'settings'];
+var TAB_VIEWS = ['peers', 'message', 'channels', 'calls', 'contacts', 'identity', 'games', 'weather', 'settings'];
 var PRIMARY_TAB_VIEWS = ['peers', 'message', 'channels'];
-var MORE_VIEWS = ['calls', 'contacts', 'identity', 'games', 'settings'];
+var MORE_VIEWS = ['calls', 'contacts', 'identity', 'games', 'weather', 'settings'];
 var MOBILE_TAB_SLOTS = ['peers', 'message', 'channels'];
 var _lastPrimaryView = 'peers';
 try {

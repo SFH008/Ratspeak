@@ -1,0 +1,127 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {webcrypto,createHash} = require('node:crypto');
+const ui = require('../../dashboard/static/js/maritime_weather_ui.js');
+const OWNER = 'a'.repeat(32), PROVIDER = 'b'.repeat(32), ID = 'c'.repeat(32);
+const weather = {bounds:{west:-5,south:46,east:-4.75,north:46.25},
+    parameters:['wind','pressure'],forecastHours:1,stepHours:1,resolutionDegrees:0.025,maxBytes:65536,format:'grib2'};
+const manifest = {type:'maritime.weather.response',version:1,request_id:ID,
+    model:'AROME',run:'2026-12-27T15:00:00Z',source_id:'dataset',source_version:'f'.repeat(64),
+    bounds:[-5,46,-4.75,46.25],forecast_times:['2026-12-27T20:00:00Z','2026-12-27T21:00:00Z'],
+    fields:[['10u','heightAboveGround',10],['10v','heightAboveGround',10],['prmsl','meanSea',0]],
+    resolutionDegrees:0.025,message_count:6,size:2121,sha256:'e'.repeat(64),filename:'forecast.grib2'};
+const req = {direction:'outbound',source:OWNER,destination:PROVIDER,
+    content:JSON.stringify({type:'maritime.weather.request',version:1,request_id:ID,weather})};
+function response(m=manifest,overrides={}) {
+    return {direction:'inbound',source:PROVIDER,destination:OWNER,content:JSON.stringify(m),
+        attachments:[{stored_name:'native-file'}],...overrides};
+}
+function collect(...rows) { return ui.collectRecords(rows,OWNER,PROVIDER); }
+
+test('request history matches one native reply, duplicate not repeated',()=>{
+    const r=collect(req,response(),response());
+    assert.equal(r.records.length,1); assert.equal(r.records[0].replies.length,1);
+    assert.equal(r.records[0].replies[0].storedName,'native-file');
+});
+test('unanswered request is not marked delivered',()=>{
+    assert.deepEqual(collect(req).records[0].replies,[]);
+});
+test('response without matching request is rejected',()=>{
+    assert.equal(collect(response()).rejected,1);
+    assert.equal(collect(req,response({...manifest,request_id:'d'.repeat(32)})).rejected,1);
+});
+test('wrong provider or identity is not displayed',()=>{
+    assert.equal(collect(req,response(manifest,{source:OWNER})).records[0].replies.length,0);
+    assert.equal(collect(req,response(manifest,{destination:PROVIDER})).records[0].replies.length,0);
+});
+test('incompatible metadata and unavailable attachment are rejected',()=>{
+    for (const change of [{size:65537},{bounds:[0,0,1,1]},{resolutionDegrees:1},
+        {forecast_times:['2026-12-27T20:00:00Z']},{fields:[manifest.fields[0]]},
+        {filename:'../unsafe.grib2'},{message_count:7},{fixture_only:true}]) {
+        assert.equal(collect(req,response({...manifest,...change})).rejected,1);
+    }
+    assert.equal(collect(req,response(manifest,{attachments:[{stored_name:'x',unavailable:true}]})).rejected,1);
+});
+test('conflicting request ID does not accept a reply',()=>{
+    const other={...req,content:JSON.stringify({type:'maritime.weather.request',version:1,request_id:ID,
+        weather:{...weather,maxBytes:4096}})};
+    assert.equal(collect(req,other,response()).records.length,0);
+});
+test('backend request constraints are enforced',()=>{
+    assert.throws(()=>ui.normalize({...weather,forecastHours:3,stepHours:2}));
+    assert.throws(()=>ui.normalize({...weather,bounds:{...weather.bounds,west:179}}));
+    assert.throws(()=>ui.normalize({...weather,parameters:['temperature']}));
+});
+function frame() {
+    // Synthetic framing only, not a meteorologically valid forecast.
+    const b=Buffer.alloc(20); b.write('GRIB'); b[7]=2; b.writeUInt32BE(20,12); b.write('7777',16); return b;
+}
+test('verify SHA256, frame count and size before export',async()=>{
+    const data=Buffer.concat([frame(),frame()]);
+    const m={size:data.length,sha256:createHash('sha256').update(data).digest('hex'),message_count:2};
+    await ui.verifyBlob(new Blob([data]),m,webcrypto);
+    await assert.rejects(ui.verifyBlob(new Blob([data]),{...m,sha256:'0'.repeat(64)},webcrypto),/checksum/);
+    await assert.rejects(ui.verifyBlob(new Blob([data]),{...m,message_count:1},webcrypto),/count/);
+    await assert.rejects(ui.verifyBlob(new Blob([data]),{...m,size:20},webcrypto),/size/);
+    const bad=Buffer.from(data); bad[39]=0;
+    await assert.rejects(ui.verifyBlob(new Blob([bad]),{...m,sha256:createHash('sha256').update(bad).digest('hex')},webcrypto),/Incomplete/);
+});
+test('mount is passive; explicit submit retries identical native client ID',async()=>{
+    class El {
+        constructor(){this.value='';this.checked=false;this.dataset={};this.handlers={};}
+        addEventListener(name,fn){this.handlers[name]=fn;}
+        querySelectorAll(){return [];}
+    }
+    const ids=['form','send','new','provider','model','west','south','east','north','wind','pressure',
+        'hours','step','resolution','budget','send-status','files-status','results','refresh'];
+    const elements=Object.fromEntries(ids.map(id=>[id,new El()]));
+    for (const [k,v] of Object.entries({provider:PROVIDER,model:'GFS',west:'-5',south:'46',east:'-4.75',north:'46.25',
+        hours:'1',step:'1',resolution:'0.025',budget:'64'})) elements[k].value=v;
+    elements.wind.checked=true; elements.pressure.checked=true;
+    const calls=[];
+    const RS={invoke:async(name,args)=>{
+        calls.push([name,args]);
+        if(name==='api_identity')return {hash:'1'.repeat(32),lxmf_destination:OWNER};
+        if(calls.filter(c=>c[0]==='send_lxmf_message').length===1)throw Error('Connection lost');
+        return {msg_id:'accepted',client_msg_id:args.args.client_msg_id};
+    }};
+    ui.mount({getElementById:k=>elements[k.slice(3)]},RS,webcrypto);
+    assert.equal(calls.length,0);
+    const submit=elements.form.handlers.submit;
+    await submit({preventDefault(){}});
+    assert.equal(elements.send.textContent,'Retry same request');
+    await submit({preventDefault(){}});
+    const sends=calls.filter(c=>c[0]==='send_lxmf_message');
+    assert.equal(sends.length,2);
+    assert.deepEqual(sends[0][1],sends[1][1]);
+    assert.equal(JSON.parse(sends[0][1].args.content).weather.model,'GFS');
+    assert.match(elements['send-status'].textContent,/Queued.*not yet confirmed/);
+});
+test('correlated provider errors are displayed separately from forecast files',()=>{
+    const error={type:'maritime.weather.error',version:1,request_id:ID,code:'forecast_unavailable',message:'untrusted text'};
+    const row=response(error,{attachments:[]});
+    const result=collect(req,row,row);
+    assert.deepEqual(result.records[0].errors,['forecast_unavailable']);
+    assert.equal(result.records[0].replies.length,0);
+    assert.equal(collect(req,response({...error,code:'__proto__'},{attachments:[]})).rejected,1);
+    assert.equal(collect(req,response(error)).rejected,1);
+    assert.equal(collect(req,response({...error,request_id:'d'.repeat(32)},{attachments:[]})).rejected,1);
+});
+test('model selection binds request, response and comparison history; no substitution',()=>{
+    const explicit={...req,content:JSON.stringify({type:'maritime.weather.request',version:1,
+        request_id:ID,weather:{...weather,model:'ICON'}})};
+    assert.equal(collect(explicit,response()).rejected,1);
+    assert.equal(collect(explicit,response({...manifest,model:'ICON-EU'})).rejected,1);
+    assert.equal(collect(explicit,response({...manifest,model:'icon'})).records[0].replies.length,1);
+    const second='d'.repeat(32);
+    const request2={...req,content:JSON.stringify({type:'maritime.weather.request',version:1,
+        request_id:second,weather:{...weather,model:'GFS'}})};
+    const result=collect(explicit,request2,response({...manifest,model:'ICON'}),
+        response({...manifest,model:'GFS',request_id:second}));
+    assert.deepEqual(result.records.map(r=>r.replies[0].manifest.model),['GFS','ICON']);
+});
+test('export names preserve model, run and request identity',()=>{
+    assert.match(ui.exportName(manifest),/^forecast-AROME-20261227T150000Z-[c]{32}\.grib2$/);
+    assert.notEqual(ui.exportName(manifest),ui.exportName({...manifest,model:'GFS'}));
+    assert.notEqual(ui.exportName(manifest),ui.exportName({...manifest,request_id:'d'.repeat(32)}));
+});

@@ -24,6 +24,17 @@
         return value;
     }
 
+    // A missing model means Auto; explicit model names match provider metadata
+    // case-insensitively, without conflating global and regional variants.
+    function normalizeModel(value) {
+        if (value === undefined) return undefined;
+        if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,63}$/.test(value.trim())) {
+            throw new TypeError('Invalid forecast model');
+        }
+        const model = value.trim().toUpperCase();
+        return model === 'AUTO' ? undefined : model;
+    }
+
     // Local request model; deliberately independent of provider and bearer.
     function normalizeWeatherRequest(request) {
         if (!request || !request.bounds) throw new TypeError('Weather bounds required');
@@ -54,8 +65,10 @@
         if (!Number.isSafeInteger(request.maxBytes) || request.maxBytes <= 0) {
             throw new TypeError('Positive response byte budget required');
         }
+        const model = normalizeModel(request.model);
         return {
             bounds,
+            ...(model === undefined ? {} : {model}),
             parameters: [...new Set(request.parameters.map(p => p.trim()))],
             forecastHours: request.forecastHours,
             stepHours: request.stepHours,

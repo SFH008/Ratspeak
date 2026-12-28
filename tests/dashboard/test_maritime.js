@@ -71,3 +71,12 @@ test('missing adapters and real service failures are not reported as delivery', 
     assert.deepEqual(await client.discoverWeather(), []);
     await assert.rejects(client.requestWeather(destination, request), /offline/);
 });
+
+test('model preference is optional, canonical and preserves legacy Auto payload',()=>{
+    assert.equal(maritime.normalizeWeatherRequest({...request,model:' icon-eu '}).model,'ICON-EU');
+    assert.deepEqual(maritime.normalizeWeatherRequest({...request,model:'AUTO'}),
+        maritime.normalizeWeatherRequest(request));
+    for (const model of [null, 1, '', 'GFS\nICON', 'x'.repeat(65)]) {
+        assert.throws(()=>maritime.normalizeWeatherRequest({...request,model}),TypeError);
+    }
+});

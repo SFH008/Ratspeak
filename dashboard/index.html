@@ -13,6 +13,7 @@
     <title>Ratspeak - Dashboard</title>
     <link rel="stylesheet" href="/static/fonts/fonts.css?v=ui-20260924-4">
     <link rel="stylesheet" href="/static/style.css?v=ui-20260924-4">
+    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-09-models">
 </head>
 <body class="host-gated">
 
@@ -27,6 +28,7 @@
         <a class="ui-nav-item" data-view="message" href="#message"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="lbl">Messages</span><span class="ui-unread" id="nav-unread-dot" role="img" aria-label="Unread" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Messages</span></a>
         <a class="ui-nav-item" data-view="channels" href="#channels"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 16.5a6 6 0 0 1 0-9"/><path d="M15.5 7.5a6 6 0 0 1 0 9"/><path d="M5.5 19.5a10 10 0 0 1 0-15"/><path d="M18.5 4.5a10 10 0 0 1 0 15"/><circle cx="12" cy="12" r="1.7"/></svg><span class="lbl">Channels</span><span class="ui-unread" id="nav-channels-unread" role="img" aria-label="Unread" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Channels</span></a>
         <a class="ui-nav-item" data-view="calls" href="#calls" hidden><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/></svg><span class="lbl">Calls</span><span class="ui-count" id="nav-calls-count" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Calls</span></a>
+        <a class="ui-nav-item" data-view="weather" href="#weather" aria-label="Weather"><span class="mw-nav-icon" aria-hidden="true">☁</span><span class="lbl">Weather</span><span class="ui-tooltip shell-tip" aria-hidden="true">Weather</span></a>
         <a class="ui-nav-item" data-view="games" href="#games"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 11h4M8 9v4"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258A4 4 0 0 0 17.32 5z"/></svg><span class="lbl">Games</span><span class="ui-unread" id="nav-games-unread" role="img" aria-label="Unread" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Games</span></a>
         <div class="ui-sidebar-sep" role="presentation"></div>
         <a class="ui-nav-item" data-view="contacts" href="#contacts"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="lbl">Contacts</span><span class="ui-tooltip shell-tip" aria-hidden="true">Contacts</span></a>
@@ -79,6 +81,7 @@
                 <div class="ui-menu-sep" role="separator"></div>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="calls" aria-label="Calls" hidden><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/></svg><span class="lbl">Calls</span><span class="ui-count" id="bs-calls-count" aria-hidden="true" hidden></span></button>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="contacts"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="lbl">Contacts</span></button>
+                <button type="button" class="ui-menu-item" role="menuitem" data-view="weather" aria-label="Weather"><span class="mw-nav-icon" aria-hidden="true">☁</span><span class="lbl">Weather</span></button>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="games"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 11h4M8 9v4"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258A4 4 0 0 0 17.32 5z"/></svg><span class="lbl">Games</span><span class="ui-count" id="bs-games-unread" hidden></span></button>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="settings"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="lbl">Settings</span></button>
             </div>
@@ -114,6 +117,61 @@
                             <div id="dashboard-peers-list"></div>
                         </section>
                     </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="view" id="view-weather">
+            <div class="mw-page ui-scroll">
+                <header class="mw-head">
+                    <div><h1 class="ui-detail-title">Weather</h1><p>Request and save GRIB2 forecasts over Reticulum.</p></div>
+                </header>
+                <div class="mw-layout">
+                    <section class="mw-card" aria-labelledby="mw-request-title">
+                        <h2 id="mw-request-title">New forecast request</h2>
+                        <form id="mw-form">
+                            <label class="mw-label">Weather provider (LXMF address)
+                                <input id="mw-provider" required maxlength="32" pattern="[0-9a-fA-F]{32}" placeholder="32-character destination hash" spellcheck="false" autocomplete="off">
+                            </label>
+                            <label class="mw-label">Forecast model
+                                <select id="mw-model">
+                                    <option value="AUTO">Auto — compatible available model</option>
+                                    <option value="GFS">GFS</option>
+                                    <option value="ICON">ICON (global)</option>
+                                    <option value="ICON-EU">ICON-EU</option>
+                                    <option value="ICON-D2">ICON-D2</option>
+                                    <option value="AROME">AROME</option>
+                                    <option value="IFS">ECMWF IFS</option>
+                                </select>
+                            </label>
+                            <fieldset><legend>Forecast area · decimal degrees</legend>
+                                <div class="mw-grid">
+                                    <label class="mw-label">West<input id="mw-west" type="number" step="any" min="-180" max="180" required placeholder="-5"></label>
+                                    <label class="mw-label">East<input id="mw-east" type="number" step="any" min="-180" max="180" required placeholder="-4.75"></label>
+                                    <label class="mw-label">South<input id="mw-south" type="number" step="any" min="-90" max="90" required placeholder="46"></label>
+                                    <label class="mw-label">North<input id="mw-north" type="number" step="any" min="-90" max="90" required placeholder="46.25"></label>
+                                </div>
+                            </fieldset>
+                            <fieldset><legend>Weather parameters</legend>
+                                <div class="mw-checks"><label><input id="mw-wind" type="checkbox" checked> Wind (10 m)</label><label><input id="mw-pressure" type="checkbox" checked> Mean sea-level pressure</label></div>
+                            </fieldset>
+                            <div class="mw-grid">
+                                <label class="mw-label">Forecast horizon (h)<input id="mw-hours" type="number" min="1" max="384" step="1" value="1" required></label>
+                                <label class="mw-label">Forecast interval (h)<input id="mw-step" type="number" min="1" max="384" step="1" value="1" required></label>
+                                <label class="mw-label">Grid resolution (°)<input id="mw-resolution" type="number" min="0.001" max="180" step="any" value="0.025" required></label>
+                                <label class="mw-label">Maximum file (KiB)<input id="mw-budget" type="number" min="1" max="16384" step="1" value="64" required></label>
+                            </div>
+                            <p class="mw-note">Choose different models in separate requests to compare forecasts. Model, area, grid and interval must be available; no automatic substitution.</p>
+                            <div class="mw-actions"><button type="submit" class="mw-primary" id="mw-send">Request forecast</button><button type="button" class="ui-btn" id="mw-new" hidden>Discard retry</button></div>
+                            <p class="mw-status" id="mw-send-status" role="status" aria-live="polite"></p>
+                        </form>
+                    </section>
+                    <section class="mw-card" aria-labelledby="mw-files-title">
+                        <div class="mw-section-head"><h2 id="mw-files-title">Forecast messages</h2><button type="button" class="ui-btn" id="mw-refresh">Refresh</button></div>
+                        <p class="mw-note">Read existing messages for the selected provider. Files are stored by Ratspeak Core; no Signal K connection is needed to save a received file.</p>
+                        <p class="mw-status" role="status" id="mw-files-status" aria-live="polite"></p>
+                        <div id="mw-results" class="mw-results"><p class="mw-empty">Enter a provider and select Refresh.</p></div>
+                    </section>
                 </div>
             </div>
         </div>
@@ -481,6 +539,9 @@
 <script src="/static/js/markdown.js?v=ui-20260924-4"></script>
 <script src="/static/js/bubble_fit.js?v=ui-20260924-4"></script>
 <script src="/static/js/lxmf.js?v=ui-20260924-4"></script>
+<script src="/static/js/maritime.js?v=ws3-09-models"></script>
+<script src="/static/js/maritime_lxmf.js?v=ws3-09-models"></script>
+<script src="/static/js/maritime_weather_ui.js?v=ws3-09-models"></script>
 <script src="/static/js/delivery_details.js?v=ui-20260924-4"></script>
 <script src="/static/js/contacts.js?v=ui-20260924-4"></script>
 <script src="/static/js/conversation_threads.js?v=ui-20260924-4"></script>
