@@ -19,8 +19,10 @@ import time
 
 if __package__:
     from . import weather_backend as backend
+    from . import service_capabilities as capabilities
 else:
     import weather_backend as backend
+    import service_capabilities as capabilities
 
 MAX_RECORDS = 128
 QUEUE_LIMIT = 8
@@ -48,7 +50,7 @@ def auth_request(message, own, allowed):
         envelope = json.loads(raw)
     except (UnicodeError, ValueError, RecursionError):
         return None
-    if (not isinstance(envelope, dict) or envelope.get("type") != "maritime.weather.request"
+    if (not isinstance(envelope, dict) or envelope.get("type") not in ("maritime.weather.request", capabilities.REQUEST)
             or not backend.request_id(envelope.get("request_id"))):
         return None
     return message.source_hash.hex(), envelope["request_id"], raw
@@ -103,6 +105,29 @@ def handle_job(ledger, data_backend, workdir, item, limit, send):
         return disposition
     log(f"REQUEST ACCEPTED {sender} {rid}")
     attachment = None
+    try:
+        envelope = json.loads(raw)
+    except (ValueError,TypeError,RecursionError):
+        envelope = None
+    if isinstance(envelope,dict) and envelope.get("type") == capabilities.REQUEST:
+        try:
+            response = capabilities.response(data_backend,envelope,limit)
+        except Exception as exc:
+            response = {"type":"maritime.service.capabilities.error","version":1,
+                        "request_id":rid,"code":"capabilities_unavailable"}
+            log(f"CAPABILITIES UNAVAILABLE {rid} ({type(exc).__name__})")
+        else:
+            log(f"CAPABILITIES READY {rid}")
+        ledger.update(sender,rid,"reply_pending",response)
+        try:
+            result = send(sender,response,None)
+        except Exception:
+            result = "unconfirmed"
+        if result not in ("delivered","failed","unconfirmed"):
+            result = "unconfirmed"
+        ledger.update(sender,rid,result)
+        log(f"REPLY {result.upper()} {rid} ({response['type']})")
+        return result
     try:
         request = backend.parse_request(raw,limit)
     except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
@@ -184,7 +209,7 @@ def serve(args, data_backend):
             identity.to_file(str(key))
             key.chmod(0o600)
         router = LXMF.LXMRouter(identity=identity,storagepath=str(state/"lxmf"),autopeer=False)
-        source = router.register_delivery_identity(identity,display_name="OMCN Weather Development")
+        source = router.register_delivery_identity(identity,display_name=(capabilities.MARKER+args.service_name if args.service_name else "OMCN Weather Development"))
         allowed = {bytes.fromhex(v) for v in args.allow}
         if source.hash in allowed:
             raise RuntimeError("Provider and client must be different LXMF identities")
@@ -215,7 +240,8 @@ def serve(args, data_backend):
                 raise RuntimeError("Remote destination mismatch")
             fields = {LXMF.FIELD_FILE_ATTACHMENTS:[[response["filename"],data]]} if data is not None else {}
             msg = LXMF.LXMessage(destination,source,content=json.dumps(response),
-                                title="Maritime weather response" if data is not None else "Maritime weather error",
+                                title=("Maritime service capabilities" if response["type"].startswith("maritime.service.")
+                                       else "Maritime weather response" if data is not None else "Maritime weather error"),
                                 fields=fields,desired_method=LXMF.LXMessage.DIRECT)
             finished = threading.Event()
             outcome = []
@@ -262,6 +288,7 @@ def main():
     parser.add_argument("--state",required=True,type=Path)
     parser.add_argument("--allow",required=True,action="append",help="Allowed client LXMF destination hash")
     parser.add_argument("--port",default=18425,type=int)
+    parser.add_argument("--service-name", help="Explicitly advertise a maritime service candidate")
     parser.add_argument("--max-bytes",default=1024*1024,type=int)
     modes = parser.add_subparsers(dest="backend",required=True)
     local = modes.add_parser("local",help="Local GRIB2 files with response manifest sidecars")
@@ -270,6 +297,9 @@ def main():
     sk.add_argument("--base",default="http://127.0.0.1:3000")
     sk.add_argument("--token-file",required=True,type=Path)
     args = parser.parse_args()
+    if args.service_name and (not args.service_name.strip() or len(args.service_name.encode("utf-8")) > 40
+                             or not args.service_name.isprintable()):
+        parser.error("Service name must be printable and at most 40 UTF-8 bytes")
     args.allow = [v.lower() for v in args.allow]
     if not all(backend.request_id(v) for v in args.allow):
         parser.error("--allow requires a 32-character LXMF destination hash")

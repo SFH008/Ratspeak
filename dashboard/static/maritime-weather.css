@@ -33,3 +33,19 @@
 .mw-record .ui-btn { justify-self:start; }
 @media (max-width:820px) { .mw-layout { grid-template-columns:minmax(0,1fr); } .mw-page { padding:16px; } .mw-card { padding:16px; } }
 .mw-nav-icon { display:inline-flex; align-items:center; justify-content:center; width:24px; flex:none; font-size:22px; line-height:1; }
+
+/* Operator-initiated provider catalogue, above the existing forecast form. */
+.mw-provider-panel { max-width:1100px; box-sizing:border-box; margin:0 auto 18px; }
+.mp-list { display:grid; gap:0; }
+.mp-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; padding:14px 0; border-top:1px solid var(--border); }
+.mp-row:first-child { border-top:0; }
+.mp-row h3 { font-size:1rem; margin:0 0 4px; overflow-wrap:anywhere; }
+.mp-row .mp-actions { display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-end; align-content:start; }
+.mp-identity { font-family:var(--font-mono); font-size:.75rem; overflow-wrap:anywhere; color:var(--text-muted); margin:4px 0; }
+.mp-detail { grid-column:1/-1; display:grid; gap:6px; margin:0; }
+.mp-dataset { border:1px solid var(--border); padding:10px; border-radius:var(--radius-lg); }
+.mp-dataset p { margin:4px 0; }
+.mp-add { border-top:1px solid var(--border); padding-top:12px; margin-top:12px; }
+.mp-add summary { cursor:pointer; font-weight:600; }
+.mp-add-grid { display:grid; grid-template-columns:1fr 1.5fr auto; gap:10px; align-items:end; margin-top:12px; }
+@media (max-width:820px) { .mp-row,.mp-add-grid { grid-template-columns:1fr; } .mp-row .mp-actions { justify-content:flex-start; } }

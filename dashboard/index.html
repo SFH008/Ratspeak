@@ -13,7 +13,7 @@
     <title>Ratspeak - Dashboard</title>
     <link rel="stylesheet" href="/static/fonts/fonts.css?v=ui-20260924-4">
     <link rel="stylesheet" href="/static/style.css?v=ui-20260924-4">
-    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-09-models">
+    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-10b">
 </head>
 <body class="host-gated">
 
@@ -126,6 +126,20 @@
                 <header class="mw-head">
                     <div><h1 class="ui-detail-title">Weather</h1><p>Request and save GRIB2 forecasts over Reticulum.</p></div>
                 </header>
+                <section class="mw-card mw-provider-panel" aria-labelledby="mp-title">
+                    <div class="mw-section-head"><h2 id="mp-title">Weather providers</h2>
+                        <button type="button" class="ui-btn" id="mp-find">Find providers</button></div>
+                    <p class="mw-status" id="mp-status" role="status" aria-live="polite"></p>
+                    <div id="mp-list" class="mp-list"><p class="mw-empty">Select Find providers to read known announcements and saved providers.</p></div>
+                    <details class="mp-add">
+                        <summary>Add provider manually</summary>
+                        <div class="mp-add-grid">
+                            <label class="mw-label">Name<input id="mp-name" maxlength="80" placeholder="Provider name (optional)"></label>
+                            <label class="mw-label">LXMF address<input id="mp-address" maxlength="32" spellcheck="false" autocomplete="off"></label>
+                            <button type="button" class="ui-btn" id="mp-add">Save provider</button>
+                        </div>
+                    </details>
+                </section>
                 <div class="mw-layout">
                     <section class="mw-card" aria-labelledby="mw-request-title">
                         <h2 id="mw-request-title">New forecast request</h2>
@@ -542,6 +556,8 @@
 <script src="/static/js/maritime.js?v=ws3-09-models"></script>
 <script src="/static/js/maritime_lxmf.js?v=ws3-09-models"></script>
 <script src="/static/js/maritime_weather_ui.js?v=ws3-09-models"></script>
+<script src="/static/js/maritime_services.js?v=ws3-10b"></script>
+<script src="/static/js/maritime_provider_ui.js?v=ws3-10b"></script>
 <script src="/static/js/delivery_details.js?v=ui-20260924-4"></script>
 <script src="/static/js/contacts.js?v=ui-20260924-4"></script>
 <script src="/static/js/conversation_threads.js?v=ui-20260924-4"></script>
