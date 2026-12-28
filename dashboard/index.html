@@ -126,6 +126,15 @@
                 <header class="mw-head">
                     <div><h1 class="ui-detail-title">Weather</h1><p>Request and save GRIB2 forecasts over Reticulum.</p></div>
                 </header>
+                <section class="mw-card mw-provider-panel" id="ml-panel" aria-labelledby="ml-title" hidden>
+                    <div class="mw-section-head"><h2 id="ml-title">Forecast library</h2>
+                        <button type="button" class="ui-btn" id="ml-refresh">Refresh library</button></div>
+                    <p class="mw-note">Previously saved forecasts, available locally without a provider.</p>
+                    <label class="mw-label mh-filter">Model<select id="ml-filter"><option value="all">All models</option></select></label>
+                    <p class="mw-note mh-file-status" id="ml-directory"></p>
+                    <p class="mw-status" id="ml-status" role="status" aria-live="polite"></p>
+                    <div class="mw-results" id="ml-list"><p class="mw-empty">Select Refresh library to view saved forecasts.</p></div>
+                </section>
                 <section class="mw-card mw-provider-panel" aria-labelledby="mp-title">
                     <div class="mw-section-head"><h2 id="mp-title">Weather providers</h2>
                         <button type="button" class="ui-btn" id="mp-find">Find providers</button></div>
@@ -549,7 +558,7 @@
 <!-- Synchronous load order matters: state/constants/host_state/nav before any
      caller of their module-level functions; tauri_events.js last (wires
      everything above). Reordering breaks fresh boots silently. -->
-<script src="/static/js/state.js?v=ws3-11d"></script>
+<script src="/static/js/state.js?v=ws3-12a"></script>
 <script src="/static/js/constants.js?v=ui-20260924-4"></script>
 <script src="/static/js/ui_kit.js?v=ui-20260924-4"></script>
 <script src="/static/js/standalone_offers.js?v=ui-20260924-4"></script>
@@ -586,7 +595,8 @@
 <script src="/static/js/lxmf.js?v=ui-20260924-4"></script>
 <script src="/static/js/maritime.js?v=ws3-09-models"></script>
 <script src="/static/js/maritime_lxmf.js?v=ws3-09-models"></script>
-<script src="/static/js/maritime_weather_ui.js?v=ws3-11d"></script>
+<script src="/static/js/maritime_weather_ui.js?v=ws3-12a"></script>
+<script src="/static/js/maritime_forecast_library.js?v=ws3-12a"></script>
 <script src="/static/js/maritime_services.js?v=ws3-11b"></script>
 <script src="/static/js/maritime_provider_ui.js?v=ws3-11b"></script>
 <script src="/static/js/maritime_map_land.js?v=ws3-11a"></script>

@@ -160,11 +160,11 @@ test('desktop export invokes the local command with the correlated file and mani
     const expected='/home/dots/Downloads/Ratspeak/Weather/'+ui.exportName(manifest);
     const calls=[];
     const RS={invoke:async(name,args)=>{calls.push([name,args]);return expected;}};
-    assert.equal(await ui.exportDesktop(RS,reply),expected);
+    assert.equal(await ui.exportDesktop(RS,reply,PROVIDER),expected);
     assert.deepEqual(calls,[['save_maritime_forecast',{
         storedName:'native-file',filename:ui.exportName(manifest),size:2121,
-        sha256:manifest.sha256,messageCount:6
+        sha256:manifest.sha256,messageCount:6,provider:PROVIDER,manifest:reply.manifest
     }]]);
-    await assert.rejects(ui.exportDesktop({invoke:async()=>''},reply),/confirm a file path/);
-    await assert.rejects(ui.exportDesktop({invoke:async()=>{throw Error('already exists');}},reply),/already exists/);
+    await assert.rejects(ui.exportDesktop({invoke:async()=>''},reply,PROVIDER),/confirm a file path/);
+    await assert.rejects(ui.exportDesktop({invoke:async()=>{throw Error('already exists');}},reply,PROVIDER),/already exists/);
 });

@@ -5,11 +5,12 @@ use std::{fs, path::Path};
 use ratspeak_messenger::files;
 use ratspeak_shell::{Shell, ShellError};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
+use super::maritime_library::{self, Record};
 
-const MAX_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_BYTES: u64 = 16 * 1024 * 1024;
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     name.starts_with("forecast-")
         && name.ends_with(".grib2")
         && name.len() <= 128
@@ -65,6 +66,8 @@ pub(crate) async fn save_maritime_forecast(
     size: u64,
     sha256: String,
     message_count: usize,
+    provider: String,
+    manifest: serde_json::Value,
 ) -> Result<String, ShellError> {
     if !valid_name(&filename)
         || size == 0 || size > MAX_BYTES
@@ -74,18 +77,33 @@ pub(crate) async fn save_maritime_forecast(
         return Err(ShellError::internal("Invalid forecast export parameters"));
     }
 
+    let record = Record::new(filename.clone(), provider, manifest)?;
+    record.check_export(size, &sha256, message_count)?;
+    let directory = maritime_library::directory(&app)?;
+    tokio::fs::create_dir_all(&directory).await
+        .map_err(|error| ShellError::internal(format!("Could not create forecast directory: {error}")))?;
+    let destination = directory.join(filename);
+    // Adopt a previous WS3-11D export only when the exact local bytes match.
+    // Repeating Save therefore registers an old verified file without replacing it.
+    match tokio::fs::symlink_metadata(&destination).await {
+        Ok(meta) => {
+            if !meta.file_type().is_file() || meta.len() != size {
+                return Err(ShellError::internal("Existing file differs; nothing overwritten"));
+            }
+            return tauri::async_runtime::spawn_blocking(move || {
+                let data = fs::read(&destination).map_err(|_| ShellError::internal("Could not read existing forecast"))?;
+                validate(&data, size, &sha256, message_count)?;
+                maritime_library::register(&directory, &record)?;
+                Ok::<String, ShellError>(destination.to_string_lossy().into_owned())
+            }).await.map_err(|_| ShellError::internal("Forecast registration task failed"))?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(ShellError::internal("Could not check existing forecast")),
+    }
     let metadata = files::metadata(&shell.link, &stored_name).await?;
     if metadata.size != size {
         return Err(ShellError::internal("Stored attachment size mismatch"));
     }
-
-    let downloads = app.path().download_dir()
-        .or_else(|_| app.path().home_dir().map(|p| p.join("Downloads")))
-        .map_err(|_| ShellError::internal("Downloads directory is unavailable"))?;
-    let directory = downloads.join("Ratspeak").join("Weather");
-    tokio::fs::create_dir_all(&directory).await
-        .map_err(|error| ShellError::internal(format!("Could not create forecast directory: {error}")))?;
-    let destination = directory.join(filename);
     let staged = tempfile::Builder::new().prefix(".forecast-").suffix(".part")
         .tempfile_in(&directory)
         .map_err(|error| ShellError::internal(format!("Could not prepare forecast export: {error}")))?
@@ -99,6 +117,7 @@ pub(crate) async fn save_maritime_forecast(
             .map_err(|error| ShellError::internal(format!("Could not read forecast export: {error}")))?;
         validate(&data, size, &sha256, message_count)?;
         publish(staged, &destination)?;
+        maritime_library::register(&directory, &record)?;
         Ok::<String, ShellError>(destination.to_string_lossy().into_owned())
     }).await.map_err(|error| ShellError::internal(format!("Forecast export task failed: {error}")))?;
     path

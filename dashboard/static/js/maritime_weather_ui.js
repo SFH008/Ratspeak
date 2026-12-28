@@ -162,11 +162,11 @@
             fail('Attachment checksum mismatch.');
         if (countFrames(bytes) !== manifest.message_count) fail('GRIB2 message count mismatch.');
     }
-    async function exportDesktop(RS,reply) {
+    async function exportDesktop(RS,reply,provider) {
         const m=reply.manifest;
         const path=await RS.invoke('save_maritime_forecast',{
             storedName:reply.storedName,filename:exportName(m),size:m.size,
-            sha256:m.sha256,messageCount:m.message_count
+            sha256:m.sha256,messageCount:m.message_count,provider,manifest:m
         });
         if(typeof path!=='string'||!path.trim())fail('Native export did not confirm a file path.');
         return path;
@@ -251,7 +251,7 @@
             await check();
             if(exportFile&&desktop){
                 onStage('Verifying and exporting to Downloads…');
-                const path=await exportDesktop(RS,reply);
+                const path=await exportDesktop(RS,reply,p);
                 return {path};
             }
             onStage('Checking stored attachment…');
@@ -335,7 +335,7 @@
                         };
                         try{
                             const result=await transferFile(reply,id,p,g,exportFile,stage);
-                            const text=result?.path?'GRIB2 verified and saved: '+result.path:exportFile?'File verified; save requested (completion not confirmed)':'Checksum and GRIB2 framing verified in this session';
+                            const text=result?.path?'GRIB2 verified and registered in Forecast library: '+result.path:exportFile?'File verified; save requested (completion not confirmed)':'Checksum and GRIB2 framing verified in this session';
                             remember(k,{text,at:Date.now()});
                             if(current())fileStatus.textContent=text;
                         }catch(e){
