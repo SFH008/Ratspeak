@@ -53,6 +53,10 @@
             &&(d.parameters===undefined||(Array.isArray(d.parameters)&&d.parameters.length<=32&&
                 d.parameters.every(v=>typeof v==='string'&&v.length>0&&v.length<=64)));
     }
+    function validCoverageBounds(b){
+        return Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&
+            -180<=b[0]&&b[0]<b[2]&&b[2]<=180&&-90<=b[1]&&b[1]<b[3]&&b[3]<=90;
+    }
     function validSource(s){
         return !!s&&validModel(s.model)&&typeof s.sourceId==='string'&&
             /^[A-Za-z0-9][A-Za-z0-9:._/-]{0,127}$/.test(s.sourceId)&&
@@ -64,7 +68,9 @@
             Number.isInteger(s.maxForecastHour)&&s.maxForecastHour>=1&&s.maxForecastHour<=384&&
             Number.isInteger(s.hourlyThrough)&&s.hourlyThrough>=1&&s.hourlyThrough<=s.maxForecastHour&&
             Number.isSafeInteger(s.maxGridValues)&&s.maxGridValues>0&&
-            s.coverage==='aligned_nonwrapping_regional';
+            s.coverage==='aligned_nonwrapping_regional'&&
+            (s.coverageBounds===undefined||validCoverageBounds(s.coverageBounds))&&
+            (s.gridProcessing===undefined||s.gridProcessing==='nearest-neighbour');
     }
     function validWeather(s){
         if(!s||s.type!=='weather'||s.product!=='forecast.grib2'||!Number.isSafeInteger(s.maxBytes)||

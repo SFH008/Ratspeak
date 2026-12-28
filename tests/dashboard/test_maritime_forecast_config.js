@@ -54,3 +54,14 @@ test('on-demand constraints are advisory, not a prepared file or guaranteed avai
         assert.equal(config.assess(reply,{...req,...override},now).state,'mismatch');
     }
 });
+test('ICON-EU extent limits are advisory and no false coverage guarantee is shown',()=>{
+    const reply={services:[{inventory:'on_demand',maxBytes:1048576,datasets:[],sources:[{
+        model:'ICON-EU',sourceId:'DWD:ICON-EU',parameters:['wind','pressure'],
+        resolutionDegrees:.0625,maxTimes:9,maxForecastHour:48,hourlyThrough:48,
+        maxGridValues:2000000,coverage:'aligned_nonwrapping_regional',
+        coverageBounds:[-25.5,24.8,64,71.7],gridProcessing:'nearest-neighbour'}]}]};
+    const req={...w,model:'ICON-EU',resolutionDegrees:.0625};
+    assert.equal(config.assess(reply,req,now).state,'unknown');
+    const outside={...req,bounds:{west:-45,south:46,east:-44.5,north:46.5}};
+    assert.match(config.assess(reply,outside,now).message,/source geographic extent/);
+});

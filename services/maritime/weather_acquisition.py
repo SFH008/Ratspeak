@@ -1,7 +1,7 @@
 """Common acquisition and exact-subset cache for provider-independent weather.
 
 The existing Backend.fulfil(request, output) interface is preserved. Sources
-plan a native-grid response and acquire its exact bytes. No network occurs in
+plan a portable-grid response and acquire its exact bytes. No network occurs in
 the cache or validation layer. No partial data or automatic relaxed request.
 """
 from dataclasses import dataclass
@@ -65,9 +65,22 @@ class Plan:
                 "size": len(raw), "sha256": digest, "filename": filename}
 
 
+@dataclass(frozen=True)
+class Acquired:
+    """Bytes plus bounded source-processing evidence; retained on cache hits."""
+    raw: bytes
+    processing: dict
+
+    def __post_init__(self):
+        grib.require(isinstance(self.raw, bytes) and isinstance(self.processing, dict)
+                     and "acquisition" not in self.processing
+                     and len(canonical(self.processing)) <= 65536,
+                     "Invalid acquisition processing evidence")
+
+
 class AcquisitionSource(Protocol):
     def plans(self, request: dict, now: datetime): ...
-    def acquire(self, plan: Plan, max_bytes: int) -> bytes: ...
+    def acquire(self, plan: Plan, max_bytes: int) -> bytes | Acquired: ...
 
 
 class SubsetCache:
@@ -104,14 +117,24 @@ class SubsetCache:
             raw = base64.b64decode(entry["bytes"], validate=True)
             if len(raw) != entry["size"] or sha(raw) != entry["sha256"]:
                 return None
+            processing = entry.get("processing")
+            if processing is not None:
+                if entry.get("processing_sha256") != sha(canonical(processing)):
+                    return None
+                return Acquired(raw, processing)
             return raw
         except (OSError, ValueError, TypeError, KeyError, RecursionError):
             return None
 
     def put(self, plan, raw):
+        extra = {}
+        if isinstance(raw, Acquired):
+            extra = {"processing": raw.processing,
+                     "processing_sha256": sha(canonical(raw.processing))}
+            raw = raw.raw
         grib.require(0 < len(raw) <= grib.MAX_RESPONSE_BYTES, "Invalid cached size")
         payload = canonical({"identity": plan.identity(), "size": len(raw),
-                             "sha256": sha(raw), "bytes": base64.b64encode(raw).decode("ascii")})
+                             "sha256": sha(raw), "bytes": base64.b64encode(raw).decode("ascii"), **extra})
         if len(payload) > min(self.max_bytes, MAX_CACHE_RECORD):
             return
         path = self._path(plan)
@@ -167,9 +190,16 @@ class AcquisitionBackend:
                     raw = self.source.acquire(plan, budget)
                 except SourceUnavailable:
                     continue
+            captured = raw
+            processing = {}
+            if isinstance(captured, Acquired):
+                raw, processing = captured.raw, captured.processing
             grib.require(isinstance(raw, bytes) and 0 < len(raw) <= budget,
                          "Acquired file exceeds requested byte budget")
             manifest = plan.manifest(request["request_id"], raw, "forecast.grib2")
+            if processing:
+                manifest["source_version"] = sha(canonical({"identity": plan.identity(),
+                    "sha256": manifest["sha256"], "processing": processing}))
             # Decode independently on both fresh and cached paths before writing
             # any caller-visible file. Source version identifies this exact subset,
             # not a purported checksum of the entire upstream global cycle.
@@ -185,9 +215,9 @@ class AcquisitionBackend:
                         raise ValueError("Cached forecast failed validation")
                     raise
             if not from_cache:
-                self.cache.put(plan, raw)
+                self.cache.put(plan, captured)
             with output.open("xb") as stream:
                 stream.write(raw)
             return {**manifest, "filename": output.name,
-                    "processing": {"acquisition": "cached_subset" if from_cache else "on_demand"}}
+                    "processing": {**processing, "acquisition": "cached_subset" if from_cache else "on_demand"}}
         raise ValueError("No compatible available model run")

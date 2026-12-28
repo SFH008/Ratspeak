@@ -297,6 +297,7 @@ def main():
     sk.add_argument("--base",default="http://127.0.0.1:3000")
     sk.add_argument("--token-file",required=True,type=Path)
     modes.add_parser("gfs",help="On-demand NOAA GFS regional GRIB2 acquisition")
+    modes.add_parser("icon-eu",help="On-demand DWD ICON-EU regional GRIB2 acquisition")
     args = parser.parse_args()
     if args.service_name and (not args.service_name.strip() or len(args.service_name.encode("utf-8")) > 40
                              or not args.service_name.isprintable()):
@@ -321,8 +322,15 @@ def main():
         args.state.mkdir(mode=0o700,parents=True,exist_ok=True)
         if args.state.stat().st_mode & 0o077:
             parser.error("Provider state directory must be private")
-        data_backend = acquisition.AcquisitionBackend(
-            gfs.GfsSource(), acquisition.SubsetCache(args.state/"acquisition-cache"))
+        cache = acquisition.SubsetCache(args.state/"acquisition-cache")
+        if args.backend == "gfs":
+            data_backend = acquisition.AcquisitionBackend(gfs.GfsSource(),cache)
+        else:
+            if __package__:
+                from . import weather_icon as icon
+            else:
+                import weather_icon as icon
+            data_backend = icon.SystemIconBackend(cache)
     serve(args,data_backend)
 
 

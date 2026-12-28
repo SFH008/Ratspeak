@@ -29,6 +29,7 @@
         if(w.resolutionDegrees!==r)why.push('grid resolution');
         if(!(west>=-180&&east<180&&south>=-90&&north<=90&&east-west<180&&
              east-west>=r&&north-south>=r&&b.every(v=>Number.isInteger(v/r))))why.push('aligned regional area');
+        if(d.coverageBounds&&!contains(d.coverageBounds,b))why.push('source geographic extent');
         const times=w.forecastHours/w.stepHours+1;
         if(!Number.isInteger(times)||times>d.maxTimes||w.forecastHours>d.maxForecastHour)why.push('forecast time limit');
         if(w.forecastHours>d.hourlyThrough&&w.stepHours%3!==0)why.push('long-range interval');

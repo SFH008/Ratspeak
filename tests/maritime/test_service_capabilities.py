@@ -73,3 +73,17 @@ class CapabilitiesTests(unittest.TestCase):
             self.assertEqual(reply["sources"][0]["resolutionDegrees"],.25)
             self.assertEqual(reply["maxBytes"],65536)
             opener.open.assert_not_called()
+
+    def test_icon_capabilities_describe_remapping_without_spawning_worker(self):
+        from services.maritime import weather_icon as icon, weather_acquisition as acquisition
+        with TemporaryDirectory() as root:
+            worker=icon.SystemIconBackend(acquisition.SubsetCache(Path(root)/"cache"))
+            req={"type":cap.REQUEST,"version":1,"request_id":"e"*32}
+            reply=cap.response(worker,req,65536)["services"][0]
+            self.assertEqual(reply["inventory"],"on_demand")
+            self.assertEqual(reply["datasets"],[])
+            source=reply["sources"][0]
+            self.assertEqual(source["model"],"ICON-EU")
+            self.assertEqual(source["gridProcessing"],"nearest-neighbour")
+            self.assertEqual(source["coverageBounds"],list(icon.COVERAGE_BOUNDS))
+            self.assertEqual(source["resolutionDegrees"],.0625)

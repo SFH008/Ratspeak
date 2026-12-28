@@ -134,6 +134,8 @@
                         text('p',source.sourceId+' · '+source.parameters.join(' · ')+' · '+source.resolutionDegrees+'°','mw-note'),
                         text('p','Aligned regional area · up to '+source.maxTimes+' valid times per request','mw-note'),
                         text('p','Source run, forecast availability and file size checked only when requested.','mw-note'));
+                    if(source.gridProcessing)item.append(text('p','Output grid: '+source.gridProcessing+' remapping','mw-note'));
+                    if(source.coverageBounds)item.append(text('p','Approximate source extent (W, S, E, N): '+source.coverageBounds.join(', ')+' · actual coverage checked on request','mw-note'));
                     detail.append(item);
                 }
                 row.append(detail);

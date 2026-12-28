@@ -90,3 +90,42 @@ provider fetch the requested subset. Model, grid and bounds are not silently cha
 The development provider processes one job at a time; large acquisitions may delay
 later jobs and announces. Production scheduling and multiple configured sources
 are separate increments. No changes to Ratspeak Core or Signal K are required.
+
+### DWD ICON-EU standalone gate
+
+DWD v1 provides unstructured native GRIB2 fields at
+`https://opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/`.
+The initial ICON-EU adapter accepts the previously measured grid UUID
+832c1507fbc73eb384139890094d2c60 (768608 points); a change requires explicit
+revalidation. CLAT/CLON and weather messages must match that grid. DWD
+U_10M/V_10M are zonal/meridional components (ICON Model Tutorial 2025).
+The requested 0.0625° output uses spherical nearest-neighbour mapping and
+regular_ll packing; it is not the native grid. A maximum 10 km nearest-cell
+distance rejects distant extrapolation but is not a full domain polygon test.
+The output retains the original field/run/validity metadata and records input
+hashes, grid UUID, method and maximum source distance on both fresh and cached
+responses. Independent ecCodes validation remains mandatory.
+
+Initial limits are 9 valid times, hourly steps within 48 hours of run, at most
+40 HTTP requests, 4 MiB per native field, 128 MiB total native data per job,
+plus the user-selected output budget. Probe recent 3-hour cycles with a
+3-hour publication lag, falling back only on HTTP 404. A run that cannot
+supply the complete selection fails without partial output or model substitution.
+No production capability advertising or native provider CLI change in this
+standalone gate. Dependencies: Python numpy, scipy, eccodes and grib_get
+(use the existing system Python where these are installed).
+
+### Native ICON-EU provider
+
+After standalone acceptance, use the existing native provider with a separate
+private state directory, an unused port (development example 18428), and the
+`icon-eu` backend. The provider stays in the RNS virtual environment; the
+explicit acquisition job alone invokes the fixed local system Python
+`/usr/bin/python3` with the exact request via stdin, the state-local cache and
+the provider-selected output path. A ten-minute deadline bounds this worker.
+The provider verifies the returned GRIB2 independently before delivery.
+Capability requests start no worker and fetch nothing. They describe the
+regular-grid remapping and approximate source coordinate extent, not definite
+availability or a complete coverage polygon. Existing GFS/local/Signal K
+providers do not use the scientific subprocess. This remains a sequential
+development service, not a production scheduler.
