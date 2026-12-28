@@ -51,10 +51,19 @@ def prepared_inventory(source, now, limit):
                 or type(m["size"]) is not int or not 0 < m["size"] <= limit
                 or f.stat().st_size != m["size"] or not backend.grib.hash_ok(m["sha256"])):
                 continue
+            # A range alone does not establish a regular forecast interval. Report
+            # only what the prepared manifest actually contains.
+            expected = sorted({key for param in params for key in backend.grib.FIELDS[param]})
+            exact = fields == [list(key) for key in expected]
+            interval = (times[1]-times[0]).total_seconds() if len(times)>1 else 0
+            regular = (interval > 0 and interval % 3600 == 0
+                       and (times[-1]-times[0]).total_seconds() <= 384*3600
+                       and all((b-a).total_seconds() == interval for a,b in zip(times,times[1:])))
             rows.append({"model":m["model"],"bounds":m["bounds"],"run":backend.grib.iso(run),
                          "from":backend.grib.iso(times[0]),"to":backend.grib.iso(times[-1]),
-                         "parameters":params,"resolutionDegrees":m["resolutionDegrees"],
-                         "size":m["size"]})
+                         "parameters":params,"parametersExact":exact,
+                         "resolutionDegrees":m["resolutionDegrees"],"size":m["size"],
+                         **({"stepHours":int(interval//3600)} if regular else {})})
         except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError):
             continue
     return rows[:MAX_ENTRIES]

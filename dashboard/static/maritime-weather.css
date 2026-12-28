@@ -60,3 +60,9 @@
 #mw-map-canvas:focus-visible { outline:2px solid var(--theme-focus); outline-offset:2px; }
 #mw-map-status { margin:8px 0; }
 .mw-map-credit { margin-top:8px; font-size:.76rem; }
+.mf-settings,.mf-advice { display:grid; gap:9px; border:1px solid var(--border-control); border-radius:var(--radius-lg); padding:12px; }
+.mf-settings .ui-btn { justify-self:start; }
+.mf-advice [data-state="mismatch"] { color:var(--status-error-fg); }
+.mf-override { display:flex; align-items:flex-start; gap:8px; font-size:.86rem; }
+.mf-override[hidden] { display:none; }
+.mf-override input { flex:none; margin-top:3px; }

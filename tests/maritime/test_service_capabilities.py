@@ -18,7 +18,7 @@ class CapabilitiesTests(unittest.TestCase):
                 m={"type":"maritime.weather.response","version":1,"model":name,
                    "filename":f"{name}.grib2","size":7,"sha256":"a"*64,"bounds":[-5,46,-4.5,46.5],
                    "run":backend.grib.iso(now-timedelta(hours=1)),
-                   "forecast_times":[backend.grib.iso(now+timedelta(hours=1))],
+                   "forecast_times":[backend.grib.iso(now+timedelta(hours=i)) for i in (1,2)],
                    "fields":[["10u","heightAboveGround",10],["10v","heightAboveGround",10]],
                    "resolutionDegrees":0.25}
                 (root/f"{name}.json").write_text(json.dumps(m))
@@ -30,6 +30,9 @@ class CapabilitiesTests(unittest.TestCase):
                 reply=send.call_args.args[1]
                 self.assertEqual(reply["request_id"],rid)
                 self.assertEqual({x["model"] for x in reply["services"][0]["datasets"]},{"GFS","ICON-EU"})
+                for dataset in reply["services"][0]["datasets"]:
+                    self.assertEqual(dataset["stepHours"],1)
+                    self.assertTrue(dataset["parametersExact"])
                 self.assertIsNone(send.call_args.args[2])
                 self.assertEqual(provider.handle_job(ledger,worker,root,("a"*32,rid,json.dumps(request)),65536,send),"duplicate")
                 send.assert_called_once()
@@ -37,3 +40,19 @@ class CapabilitiesTests(unittest.TestCase):
                 ledger.close()
     def test_malformed_request(self):
         self.assertFalse(cap.valid_request({"type":cap.REQUEST,"version":1,"request_id":"bad"}))
+
+    def test_irregular_interval_and_extra_fields_are_not_declared_exact(self):
+        now=datetime.now(timezone.utc)
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"sample.grib2").write_bytes(b"fixture")
+            m={"type":"maritime.weather.response","version":1,"model":"GFS",
+               "filename":"sample.grib2","size":7,"sha256":"a"*64,"bounds":[-5,46,-4.5,46.5],
+               "run":backend.grib.iso(now-timedelta(hours=1)),
+               "forecast_times":[backend.grib.iso(now+timedelta(hours=i)) for i in (1,2,4)],
+               "fields":[["10u","heightAboveGround",10],["10v","heightAboveGround",10],["2t","heightAboveGround",2]],
+               "resolutionDegrees":0.25}
+            (root/"sample.json").write_text(json.dumps(m))
+            row=cap.prepared_inventory(backend.LocalBackend(root),now,65536)[0]
+            self.assertNotIn("stepHours",row)
+            self.assertFalse(row["parametersExact"])

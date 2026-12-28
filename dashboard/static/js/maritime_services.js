@@ -46,6 +46,10 @@
         if(!times.every(Number.isFinite)||times[0]>times[1]||times[1]>times[2]) return false;
         return (d.resolutionDegrees===undefined||(Number.isFinite(d.resolutionDegrees)&&d.resolutionDegrees>0&&d.resolutionDegrees<=180))
             &&(d.size===undefined||(Number.isSafeInteger(d.size)&&d.size>0))
+            &&(d.parametersExact===undefined||typeof d.parametersExact==='boolean')
+            &&(d.stepHours===undefined||(Number.isInteger(d.stepHours)&&d.stepHours>=1&&d.stepHours<=384&&
+                times[2]>times[1]&&(times[2]-times[1])%(d.stepHours*3600000)===0&&
+                times[2]-times[1]<=384*3600000))
             &&(d.parameters===undefined||(Array.isArray(d.parameters)&&d.parameters.length<=32&&
                 d.parameters.every(v=>typeof v==='string'&&v.length>0&&v.length<=64)));
     }

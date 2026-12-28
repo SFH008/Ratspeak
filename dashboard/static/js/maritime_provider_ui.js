@@ -9,6 +9,9 @@
     const services=RS.maritimeServices, panel=$('mp-list');
     const hash=x=>typeof x==='string'&&/^[a-f0-9]{32}$/i.test(x);
     let active=null, known=[], rows=[], cap=new Map(), busy=false, storageWarning=false;
+    // Read-only, identity-scoped snapshot of the explicitly read capabilities.
+    RS.maritimeProviderSnapshot=destination=>active&&cap.has(destination)?
+        {owner:{...active},reply:cap.get(destination)}:null;
     const text=(tag,value,cls)=>{const e=doc.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;};
     const status=(value,error=false)=>{$('mp-status').textContent=value;$('mp-status').dataset.error=String(error);};
     const key=()=> 'maritime.providers.v1.'+active.hash;
@@ -119,6 +122,7 @@
                         text('p','Forecast: '+d.from+' – '+d.to,'mw-note'),
                         text('p',(d.parameters?.join(' · ')||'Parameters not confirmed')+
                             (d.resolutionDegrees?' · '+d.resolutionDegrees+'°':'')+
+                            (d.stepHours?' · '+d.stepHours+' h interval':'')+
                             (d.size?' · '+d.size.toLocaleString()+' bytes':''),'mw-note'));
                     if(Date.parse(d.to)<Date.now()||(service.inventory==='prepared_manifest'&&Date.parse(d.from)<Date.now()))
                         item.append(text('p','Reported forecast window has expired or started; request fresh capability information.','mw-note'));
@@ -128,6 +132,7 @@
             }
             panel.append(row);
         }
+        doc.dispatchEvent(new Event('maritime-capabilities-changed'));
     }
     $('mp-find').addEventListener('click',()=>run(async()=>{
         const id=await ensure();rows=await client(id).find(known);await unchanged(id);

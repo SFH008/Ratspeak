@@ -13,7 +13,7 @@
     <title>Ratspeak - Dashboard</title>
     <link rel="stylesheet" href="/static/fonts/fonts.css?v=ui-20260924-4">
     <link rel="stylesheet" href="/static/style.css?v=ui-20260924-4">
-    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-11a">
+    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-11b">
 </head>
 <body class="host-gated">
 
@@ -158,6 +158,13 @@
                                     <option value="IFS">ECMWF IFS</option>
                                 </select>
                             </label>
+                            <section class="mf-settings" aria-label="Provider forecast settings">
+                                <p id="mf-reported" class="mw-note" role="status"></p>
+                                <label class="mw-label">Prepared forecasts
+                                    <select id="mf-dataset"><option value="">Choose prepared forecast…</option></select>
+                                </label>
+                                <button type="button" class="ui-btn" id="mf-apply" disabled>Use dataset settings</button>
+                            </section>
                             <fieldset><legend>Forecast area · decimal degrees</legend>
                                 <details class="mw-map-picker" id="mw-map-picker">
                                     <summary>Select area on map</summary>
@@ -192,6 +199,10 @@
                                 <label class="mw-label">Maximum file (KiB)<input id="mw-budget" type="number" min="1" max="16384" step="1" value="64" required></label>
                             </div>
                             <p class="mw-note">Choose different models in separate requests to compare forecasts. Model, area, grid and interval must be available; no automatic substitution.</p>
+                            <div class="mf-advice">
+                                <p class="mw-note" id="mf-advice" role="status" aria-live="polite"></p>
+                                <label id="mf-override" class="mf-override" hidden><input type="checkbox" id="mf-ack">Request despite reported mismatch (provider data may have changed).</label>
+                            </div>
                             <div class="mw-actions"><button type="submit" class="mw-primary" id="mw-send">Request forecast</button><button type="button" class="ui-btn" id="mw-new" hidden>Discard retry</button></div>
                             <p class="mw-status" id="mw-send-status" role="status" aria-live="polite"></p>
                         </form>
@@ -571,11 +582,12 @@
 <script src="/static/js/lxmf.js?v=ui-20260924-4"></script>
 <script src="/static/js/maritime.js?v=ws3-09-models"></script>
 <script src="/static/js/maritime_lxmf.js?v=ws3-09-models"></script>
-<script src="/static/js/maritime_weather_ui.js?v=ws3-09-models"></script>
-<script src="/static/js/maritime_services.js?v=ws3-10b"></script>
-<script src="/static/js/maritime_provider_ui.js?v=ws3-10b"></script>
+<script src="/static/js/maritime_weather_ui.js?v=ws3-11b"></script>
+<script src="/static/js/maritime_services.js?v=ws3-11b"></script>
+<script src="/static/js/maritime_provider_ui.js?v=ws3-11b"></script>
 <script src="/static/js/maritime_map_land.js?v=ws3-11a"></script>
 <script src="/static/js/maritime_weather_map.js?v=ws3-11a"></script>
+<script src="/static/js/maritime_forecast_config.js?v=ws3-11b"></script>
 <script src="/static/js/delivery_details.js?v=ui-20260924-4"></script>
 <script src="/static/js/contacts.js?v=ui-20260924-4"></script>
 <script src="/static/js/conversation_threads.js?v=ui-20260924-4"></script>

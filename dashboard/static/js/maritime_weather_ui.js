@@ -164,7 +164,9 @@
                     const adapter = lxmf.createAdapter({invoke:(...args)=>RS.invoke(...args),
                         identityHash:id.hash,providers:[{destination:p}],
                         newRequestId:()=>hex(crypto.getRandomValues(new Uint8Array(16)))});
-                    pending = {adapter,prepared:adapter.prepareWeather(p,readForm()),id};
+                    const weather=readForm();
+                    RS.maritimeForecastConfig?.checkBeforeSend(p,id,weather);
+                    pending = {adapter,prepared:adapter.prepareWeather(p,weather),id};
                 }
                 if (!equal(id,pending.id)) fail('Active identity changed; discard this retry.');
                 const result = await pending.adapter.submitWeather(pending.prepared);
