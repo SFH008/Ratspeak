@@ -125,3 +125,46 @@ test('export names preserve model, run and request identity',()=>{
     assert.notEqual(ui.exportName(manifest),ui.exportName({...manifest,model:'GFS'}));
     assert.notEqual(ui.exportName(manifest),ui.exportName({...manifest,request_id:'d'.repeat(32)}));
 });
+test('native delivery receipt is not a forecast and failed requests need attention',()=>{
+    for(const state of ['waiting','sending','sent','delivered','propagated',undefined]){
+        const record=collect({...req,state}).records[0];
+        assert.equal(ui.requestStatus(record).group,'pending');
+    }
+    for(const state of ['failed','rejected','cancelled','timeout']){
+        assert.equal(ui.requestStatus(collect({...req,state}).records[0]).group,'attention');
+    }
+    assert.equal(ui.nativeDelivery({state:'sending',copy_sent:true}),'sent');
+    assert.equal(ui.nativeDelivery({state:'unrecognised'}),'unknown');
+    assert.equal(ui.requestStatus(collect({...req,state:'failed'},response()).records[0]).group,'received');
+});
+test('file availability and provider errors are separate from transport status',()=>{
+    const missing=response(manifest,{attachments:[]});
+    const error=response({type:'maritime.weather.error',version:1,request_id:ID,code:'forecast_unavailable'},{attachments:[]});
+    assert.match(ui.requestStatus(collect(req,missing).records[0]).label,/unavailable/);
+    assert.match(ui.requestStatus(collect(req,error).records[0]).label,/Provider/);
+    assert.equal(ui.requestStatus(collect(req,missing,response()).records[0]).group,'received');
+    assert.equal(ui.requestStatus(collect(req,error,response()).records[0]).group,'attention');
+});
+test('history timestamps, ordering and forecast freshness are independent',()=>{
+    const other='d'.repeat(32);
+    const second={...req,timestamp:1798400001000,content:JSON.stringify({type:'maritime.weather.request',version:1,request_id:other,weather})};
+    const result=collect(second,{...req,timestamp:1798400000});
+    assert.deepEqual(result.records.map(x=>x.id),[other,ID]);
+    assert.equal(result.records[1].at,1798400000000);
+    assert.match(ui.freshness(manifest,Date.parse('2026-12-28T00:00:00Z')),/historical/);
+    assert.match(ui.freshness(manifest,Date.parse('2026-12-27T20:30:00Z')),/started/);
+    assert.match(ui.freshness(manifest,Date.parse('2026-12-27T19:00:00Z')),/not started/);
+});
+test('desktop export invokes the local command with the correlated file and manifest, requiring a confirmed path',async()=>{
+    const reply=collect(req,response()).records[0].replies[0];
+    const expected='/home/dots/Downloads/Ratspeak/Weather/'+ui.exportName(manifest);
+    const calls=[];
+    const RS={invoke:async(name,args)=>{calls.push([name,args]);return expected;}};
+    assert.equal(await ui.exportDesktop(RS,reply),expected);
+    assert.deepEqual(calls,[['save_maritime_forecast',{
+        storedName:'native-file',filename:ui.exportName(manifest),size:2121,
+        sha256:manifest.sha256,messageCount:6
+    }]]);
+    await assert.rejects(ui.exportDesktop({invoke:async()=>''},reply),/confirm a file path/);
+    await assert.rejects(ui.exportDesktop({invoke:async()=>{throw Error('already exists');}},reply),/already exists/);
+});

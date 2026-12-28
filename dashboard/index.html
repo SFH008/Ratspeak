@@ -13,7 +13,7 @@
     <title>Ratspeak - Dashboard</title>
     <link rel="stylesheet" href="/static/fonts/fonts.css?v=ui-20260924-4">
     <link rel="stylesheet" href="/static/style.css?v=ui-20260924-4">
-    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-11b">
+    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-11c">
 </head>
 <body class="host-gated">
 
@@ -208,8 +208,12 @@
                         </form>
                     </section>
                     <section class="mw-card" aria-labelledby="mw-files-title">
-                        <div class="mw-section-head"><h2 id="mw-files-title">Forecast messages</h2><button type="button" class="ui-btn" id="mw-refresh">Refresh</button></div>
-                        <p class="mw-note">Read existing messages for the selected provider. Files are stored by Ratspeak Core; no Signal K connection is needed to save a received file.</p>
+                        <div class="mw-section-head"><h2 id="mw-files-title">Forecast requests</h2><button type="button" class="ui-btn" id="mw-refresh">Refresh</button></div>
+                        <p class="mw-note">Read local request and response history for the selected provider. On desktop, forecasts are saved to Ratspeak/Weather in Downloads.</p>
+                        <label class="mw-label mh-filter">Show
+                            <select id="mw-history-filter"><option value="all">All requests</option><option value="received">Received forecasts</option><option value="pending">Awaiting forecasts</option><option value="attention">Needs attention</option></select>
+                        </label>
+                        <p class="mw-note" id="mw-history-summary" aria-live="polite"></p>
                         <p class="mw-status" role="status" id="mw-files-status" aria-live="polite"></p>
                         <div id="mw-results" class="mw-results"><p class="mw-empty">Enter a provider and select Refresh.</p></div>
                     </section>
@@ -545,7 +549,7 @@
 <!-- Synchronous load order matters: state/constants/host_state/nav before any
      caller of their module-level functions; tauri_events.js last (wires
      everything above). Reordering breaks fresh boots silently. -->
-<script src="/static/js/state.js?v=ui-20260924-4"></script>
+<script src="/static/js/state.js?v=ws3-11d"></script>
 <script src="/static/js/constants.js?v=ui-20260924-4"></script>
 <script src="/static/js/ui_kit.js?v=ui-20260924-4"></script>
 <script src="/static/js/standalone_offers.js?v=ui-20260924-4"></script>
@@ -582,7 +586,7 @@
 <script src="/static/js/lxmf.js?v=ui-20260924-4"></script>
 <script src="/static/js/maritime.js?v=ws3-09-models"></script>
 <script src="/static/js/maritime_lxmf.js?v=ws3-09-models"></script>
-<script src="/static/js/maritime_weather_ui.js?v=ws3-11b"></script>
+<script src="/static/js/maritime_weather_ui.js?v=ws3-11d"></script>
 <script src="/static/js/maritime_services.js?v=ws3-11b"></script>
 <script src="/static/js/maritime_provider_ui.js?v=ws3-11b"></script>
 <script src="/static/js/maritime_map_land.js?v=ws3-11a"></script>

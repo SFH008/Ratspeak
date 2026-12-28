@@ -66,3 +66,14 @@
 .mf-override { display:flex; align-items:flex-start; gap:8px; font-size:.86rem; }
 .mf-override[hidden] { display:none; }
 .mf-override input { flex:none; margin-top:3px; }
+.mh-filter { margin:12px 0 7px; }
+.mh-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px; }
+.mh-badge { background:var(--surface-control); border:1px solid var(--border-control); color:var(--text-secondary); font-size:.75rem; font-weight:600; padding:4px 8px; border-radius:var(--radius-lg); }
+.mh-badge[data-group="received"] { border-color:var(--accent); color:var(--text-primary); }
+.mh-badge[data-group="attention"],.mw-warning { color:var(--status-error-fg); }
+.mw-warning { font-size:.85rem; margin:0; overflow-wrap:anywhere; }
+.mh-detail { font-size:.82rem; color:var(--text-muted); }
+.mh-detail summary { cursor:pointer; }
+.mh-file { border-top:1px solid var(--border-control); padding-top:10px; display:grid; gap:6px; }
+.mh-file h4 { font-size:.95rem; margin:0; }
+.mh-file-status { font-size:.83rem; font-weight:600; margin:4px 0; color:var(--text-secondary); overflow-wrap:anywhere; }

@@ -57,6 +57,8 @@ mod shut_down;
 mod standalone_lock;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod stored_attachment;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod maritime_export;
 #[cfg(any(target_os = "android", target_os = "ios", test))]
 mod text_share;
 
@@ -1283,6 +1285,8 @@ pub fn run() {
             save_image_to_photos,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             stored_attachment::save_stored_attachment_native,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_export::save_maritime_forecast,
             #[cfg(any(target_os = "android", target_os = "ios"))]
             save_stored_attachment_native,
             request_microphone_permission,

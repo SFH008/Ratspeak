@@ -53,6 +53,37 @@
         return Number.isFinite(run) && run <= times[0] &&
             times.every((t,i) => Number.isFinite(t) && t === times[0]+i*w.stepHours*3600000);
     }
+    const DELIVERY = Object.freeze({
+        waiting:'Waiting to send',sending:'Sending',sent:'Sent — delivery not confirmed',
+        delivered:'Delivered to destination',propagated:'In an offline inbox — awaiting retrieval',
+        failed:'Not delivered',rejected:'Rejected',cancelled:'Sending cancelled',unknown:'Delivery state not reported',
+    });
+    function nativeDelivery(row) {
+        const state=row?.state;
+        if(state==='timeout'||state==='error')return 'failed';
+        if(state==='sending'&&row.copy_sent===true)return 'sent';
+        return typeof state==='string'&&Object.hasOwn(DELIVERY,state)?state:'unknown';
+    }
+    function timestamp(value) {
+        if(typeof value!=='number'||!Number.isFinite(value)||value<=0)return null;
+        const ms=value<1e11?value*1000:value;
+        return Number.isFinite(new Date(ms).getTime())?ms:null;
+    }
+    function requestStatus(r) {
+        const replies=r.replies.length,errors=r.errors.length,missing=r.unavailable.length;
+        if(replies&&(errors||r.rejected||missing))return {group:'attention',label:'Mixed responses — review'};
+        if(replies)return {group:'received',label:'Forecast received'};
+        if(errors)return {group:'attention',label:'Provider reported an error'};
+        if(missing)return {group:'attention',label:'Forecast attachment unavailable'};
+        if(r.rejected)return {group:'attention',label:'Response could not be validated'};
+        if(r.delivery.length&&r.delivery.every(x=>['failed','rejected','cancelled'].includes(x)))
+            return {group:'attention',label:'Request not delivered'};
+        return {group:'pending',label:'Awaiting forecast'};
+    }
+    function freshness(m,now=Date.now()) {
+        const start=Date.parse(m.forecast_times[0]),end=Date.parse(m.forecast_times.at(-1));
+        return end<now?'Forecast validity ended — historical file':start<now?'Forecast period already started':'Forecast period has not started';
+    }
     function collectRecords(rows, owner, provider) {
         if (!Array.isArray(rows) || !hash(owner) || !hash(provider)) fail('Invalid message history or address.');
         const requests = new Map(), conflicts = new Set();
@@ -62,9 +93,14 @@
             if (!m || m.type !== 'maritime.weather.request' || m.version !== 1 || !hash(m.request_id)) continue;
             try {
                 const weather = normalize(m.weather);
-                if (requests.has(m.request_id) && !equal(requests.get(m.request_id).weather,weather)) {
+                const existing=requests.get(m.request_id),at=timestamp(row.timestamp),delivery=nativeDelivery(row);
+                if (existing && !equal(existing.weather,weather)) {
                     conflicts.add(m.request_id);
-                } else requests.set(m.request_id,{id:m.request_id,weather,replies:[],errors:[]});
+                } else if(existing) {
+                    if(!existing.delivery.includes(delivery))existing.delivery.push(delivery);
+                    if(at!==null&&(existing.at===null||at<existing.at))existing.at=at;
+                } else requests.set(m.request_id,{id:m.request_id,weather,at,delivery:[delivery],
+                    replies:[],errors:[],unavailable:[],rejected:0});
             } catch (_) { /* malformed requests are not eligible */ }
         }
         for (const id of conflicts) requests.delete(id);
@@ -77,20 +113,27 @@
             if (m.type === 'maritime.weather.error') {
                 if (!r || m.version !== 1 || typeof m.code !== 'string' || !Object.hasOwn(ERRORS,m.code) ||
                     (files != null && (!Array.isArray(files) || files.length !== 0))) {
-                    rejected++; continue;
+                    rejected++; if(r)r.rejected++; continue;
                 }
                 if (!r.errors.includes(m.code)) r.errors.push(m.code);
                 continue;
             }
-            if (!r || !matches(m,r.weather) || !Array.isArray(files) || files.length !== 1 ||
-                typeof files[0].stored_name !== 'string' || !files[0].stored_name || files[0].unavailable) {
+            if (!r || !matches(m,r.weather)) {
+                rejected++; if(r)r.rejected++; continue;
+            }
+            if (!Array.isArray(files) || files.length !== 1 || typeof files[0]?.stored_name !== 'string' ||
+                !files[0].stored_name || files[0].unavailable) {
+                // Metadata matched but there is no usable native attachment.
+                if(!r.unavailable.some(x=>x.sha256===m.sha256))r.unavailable.push(m);
                 rejected++; continue;
             }
             if (!r.replies.some(x => x.manifest.sha256 === m.sha256 && x.storedName === files[0].stored_name)) {
-                r.replies.push({manifest:m,storedName:files[0].stored_name});
+                r.replies.push({manifest:m,storedName:files[0].stored_name,at:timestamp(row.timestamp)});
             }
         }
-        return {records:[...requests.values()].reverse(),rejected};
+        // A later available copy can resolve the earlier missing attachment.
+        for(const r of requests.values())r.unavailable=r.unavailable.filter(m=>!r.replies.some(x=>x.manifest.sha256===m.sha256));
+        return {records:[...requests.values()].reverse().sort((a,b)=>(b.at||0)-(a.at||0)),rejected};
     }
     function exportName(manifest) {
         const model = manifest.model.trim().replace(/[^A-Za-z0-9._-]+/g,'-').slice(0,48);
@@ -119,11 +162,25 @@
             fail('Attachment checksum mismatch.');
         if (countFrames(bytes) !== manifest.message_count) fail('GRIB2 message count mismatch.');
     }
+    async function exportDesktop(RS,reply) {
+        const m=reply.manifest;
+        const path=await RS.invoke('save_maritime_forecast',{
+            storedName:reply.storedName,filename:exportName(m),size:m.size,
+            sha256:m.sha256,messageCount:m.message_count
+        });
+        if(typeof path!=='string'||!path.trim())fail('Native export did not confirm a file path.');
+        return path;
+    }
     function mount(doc, RS, crypto) {
         const $ = id => doc.getElementById('mw-'+id);
         if (!$('form')) return;
         const send = $('send'), retry = $('new'), providerInput = $('provider');
-        let pending = null, busy = false, generation = 0;
+        let pending = null, busy = false, generation = 0, history=null, fileBusy=false;
+        const checks=new Map(); // session-only verification history, not saved files
+        const utc=ms=>ms===null?'Time not reported':new Date(ms).toISOString().slice(0,16).replace('T',' ')+' UTC';
+        const dateText=value=>utc(Date.parse(value));
+        const filter=$('history-filter');
+        const desktop=typeof isTauriDesktop==='function'&&isTauriDesktop();
         function status(id, value, error=false) {
             $(id).textContent = value; $(id).dataset.error = String(error);
         }
@@ -183,75 +240,134 @@
         function element(tag,text,cls) {
             const el = doc.createElement(tag); if (text) el.textContent = text; if (cls) el.className = cls; return el;
         }
-        async function save(reply,id,p,g) {
-            const m = reply.manifest;
-            let file;
-            const check = async () => {
-                const active = await identity();
-                if (g !== generation || provider() !== p || !equal(active,id))
-                    fail('Provider or active identity changed; refresh forecast messages.');
+        async function transferFile(reply,id,p,g,exportFile,onStage) {
+            const m=reply.manifest;
+            let file,exportRequested=false;
+            const check=async()=>{
+                const active=await identity();
+                if(g!==generation||provider()!==p||!equal(active,id))
+                    fail('Provider or active identity changed; refresh forecast history.');
             };
             await check();
-            const metadata = await RS.fileMetadata(reply.storedName);
-            if (!metadata || metadata.size !== m.size) fail('Stored attachment size mismatch.');
+            if(exportFile&&desktop){
+                onStage('Verifying and exporting to Downloads…');
+                const path=await exportDesktop(RS,reply);
+                return {path};
+            }
+            onStage('Checking stored attachment…');
+            const metadata=await RS.fileMetadata(reply.storedName);
+            if(!metadata||metadata.size!==m.size)fail('Stored attachment size mismatch.');
             try {
-                file = await RS.fileDownload(reply.storedName,metadata);
+                onStage('Reading and verifying GRIB2…');
+                file=await RS.fileDownload(reply.storedName,metadata);
                 await verifyBlob(file.blob,m,crypto);
                 await check();
-                await RS.saveDownloadedFile({...file,filename:exportName(m)});
-            } catch (e) {
-                if (file && file.url) URL.revokeObjectURL(file.url);
-                throw e;
+                onStage('File bytes verified');
+                if(exportFile){
+                    onStage('Opening file save…');
+                    await RS.saveDownloadedFile({...file,filename:exportName(m)});
+                    exportRequested=true;
+                }
+            }finally{
+                if(!exportRequested&&file?.url)URL.revokeObjectURL(file.url);
             }
+        }
+        const fileKey=(id,p,r,reply)=>JSON.stringify([id.hash,p,r.id,reply.manifest.sha256,reply.storedName]);
+        function remember(k,value){
+            checks.delete(k);checks.set(k,value);
+            if(checks.size>128)checks.delete(checks.keys().next().value);
         }
         function render(data,id,p,g) {
-            const out = $('results'); out.replaceChildren();
-            if (!data.records.length) out.append(element('p','No correlated weather requests in returned history.','mw-empty'));
-            for (const r of data.records) {
-                if (!r.replies.length && !r.errors.length) {
-                    const card = element('article',null,'mw-record');
-                    card.append(element('h3','Request recorded'),element('p','Model: '+(r.weather.model || 'Auto')+' · '+r.id,'mw-note'),
-                        element('p','No matching response in returned history. Check delivery in Messages.','mw-note'));
-                    out.append(card);
+            const out=$('results');out.replaceChildren();
+            const groups={received:0,pending:0,attention:0};
+            for(const r of data.records)groups[requestStatus(r).group]++;
+            if($('history-summary'))$('history-summary').textContent=
+                groups.received+' received · '+groups.pending+' awaiting · '+groups.attention+' need attention';
+            const selected=filter?.value||'all';
+            const records=data.records.filter(r=>selected==='all'||requestStatus(r).group===selected);
+            if(!records.length)out.append(element('p',data.records.length?'No requests in this category.':'No correlated weather requests in returned history.','mw-empty'));
+            for(const r of records){
+                const w=r.weather,state=requestStatus(r),card=element('article',null,'mw-record');
+                const head=element('div',null,'mh-head'),badge=element('span',state.label,'mh-badge');
+                badge.dataset.group=state.group;
+                head.append(element('h3',(w.model||'Auto')+' forecast request'),badge);
+                card.append(head,element('p',utc(r.at),'mw-note'),
+                    element('p','Area (W, S, E, N): '+[w.bounds.west,w.bounds.south,w.bounds.east,w.bounds.north].join(', '),'mw-note'),
+                    element('p',w.parameters.map(x=>x==='wind'?'Wind (10 m)':'Mean sea-level pressure').join(' · ')+' · '+w.resolutionDegrees+'° · '+w.forecastHours+' h / '+w.stepHours+' h interval','mw-note'),
+                    element('p','Request delivery: '+r.delivery.map(x=>DELIVERY[x]).join(' / '),'mw-note'));
+                const detail=element('details',null,'mh-detail');
+                detail.append(element('summary','Request details'),element('p','ID: '+r.id,'mw-note'),
+                    element('p','Maximum GRIB2 file: '+w.maxBytes.toLocaleString()+' bytes','mw-note'));
+                card.append(detail);
+                if(state.group==='pending')card.append(element('p','No usable forecast response in the returned history. A delivery receipt is not a forecast response.','mw-note'));
+                if(r.rejected)card.append(element('p',r.rejected+' response(s) rejected because content or metadata did not match.','mw-warning'));
+                for(const code of r.errors)card.append(element('p',ERRORS[code]+' (provider response; signature evidence unavailable).','mw-warning'));
+                for(const m of r.unavailable)card.append(element('p',m.model+' reply metadata received, but its GRIB2 attachment is unavailable. Refresh or check the native conversation.','mw-warning'));
+                for(const reply of r.replies){
+                    const m=reply.manifest,block=element('div',null,'mh-file');
+                    const k=fileKey(id,p,r,reply),previous=checks.get(k);
+                    block.append(element('h4',m.model+' · '+m.size.toLocaleString()+' bytes'),
+                        element('p','Model run: '+dateText(m.run),'mw-note'),
+                        element('p','Valid: '+dateText(m.forecast_times[0])+' – '+dateText(m.forecast_times.at(-1)),'mw-note'),
+                        element('p',freshness(m),'mw-note'),
+                        element('p',m.message_count+' GRIB2 messages · '+(reply.at===null?'Receipt time not reported':'Received '+utc(reply.at)),'mw-note'));
+                    const fileStatus=element('p',previous?
+                        previous.text+' · '+utc(previous.at):'Attachment listed in Core; file bytes not yet checked.','mh-file-status');
+                    fileStatus.setAttribute('role','status');
+                    const label=element('label',null,'mw-review'),box=element('input');box.type='checkbox';
+                    label.append(box,doc.createTextNode('I recognise this provider. Sender signature evidence is not exposed by Core.'));
+                    const verify=element('button','Verify file','ui-btn'),save=element('button',desktop?'Save to Downloads':'Verify & save','ui-btn');
+                    verify.type=save.type='button';verify.disabled=save.disabled=true;
+                    box.addEventListener('change',()=>{verify.disabled=save.disabled=!box.checked;});
+                    async function perform(exportFile){
+                        if(!box.checked||fileBusy||g!==generation)return;
+                        fileBusy=true;verify.disabled=save.disabled=box.disabled=true;
+                        if(filter)filter.disabled=true;
+                        $('refresh').disabled=true;
+                        let verified=false;
+                        const current=()=>g===generation;
+                        const stage=text=>{
+                            if(text==='File bytes verified'){
+                                verified=true;
+                                remember(k,{text:'Checksum and GRIB2 framing verified in this session',at:Date.now()});
+                            }
+                            if(current())fileStatus.textContent=text;
+                        };
+                        try{
+                            const result=await transferFile(reply,id,p,g,exportFile,stage);
+                            const text=result?.path?'GRIB2 verified and saved: '+result.path:exportFile?'File verified; save requested (completion not confirmed)':'Checksum and GRIB2 framing verified in this session';
+                            remember(k,{text,at:Date.now()});
+                            if(current())fileStatus.textContent=text;
+                        }catch(e){
+                            const text=(exportFile&&desktop?'Export failed: ':verified?'File verified; save not completed: ':'File check failed: ')+String(e.message||e);
+                            remember(k,{text,at:Date.now()});if(current())fileStatus.textContent=text;
+                        }finally{
+                            fileBusy=false;box.disabled=false;verify.disabled=save.disabled=!box.checked;
+                            if(filter)filter.disabled=false;
+                            $('refresh').disabled=false;
+                        }
+                    }
+                    verify.addEventListener('click',()=>perform(false));
+                    save.addEventListener('click',()=>perform(true));
+                    const actions=element('div',null,'mw-actions');actions.append(verify,save);
+                    block.append(fileStatus,label,actions);card.append(block);
                 }
-                for (const code of r.errors) {
-                    const card = element('article',null,'mw-record');
-                    card.append(element('h3','Provider reported an error'),element('p',ERRORS[code],'mw-note'),
-                        element('p','Requested model: '+(r.weather.model || 'Auto'),'mw-note'),
-                        element('p','Request '+r.id+' · Sender signature evidence unavailable.','mw-note'));
-                    out.append(card);
-                }
-                for (const reply of r.replies) {
-                    const m = reply.manifest, card = element('article',null,'mw-record');
-                    card.append(element('h3',m.model+' forecast'),element('p','Model run: '+m.run,'mw-note'),element('p',m.forecast_times[0]+' – '+m.forecast_times.at(-1),'mw-note'),
-                        element('p',m.filename+' · '+m.size.toLocaleString()+' bytes · '+m.message_count+' GRIB2 messages','mw-note'),
-                        element('p','Request '+r.id,'mw-note'));
-                    const label = element('label',null,'mw-review'), box = element('input');
-                    box.type = 'checkbox';
-                    label.append(box,doc.createTextNode('I recognise this provider. Sender signature evidence is not exposed by Core; inspect the file before use.'));
-                    const button = element('button','Verify bytes and save GRIB2','ui-btn');
-                    button.type = 'button'; button.disabled = true;
-                    box.addEventListener('change',()=> { button.disabled = !box.checked; });
-                    button.addEventListener('click',async ()=>{
-                        if (!box.checked || button.disabled) return;
-                        button.disabled = true; box.disabled = true;
-                        try {
-                            await save(reply,id,p,g);
-                            status('files-status','Checksum and GRIB2 framing verified; file save requested.');
-                        } catch(e) { status('files-status',String(e.message || e),true); }
-                        finally { box.disabled = false; button.disabled = !box.checked; }
-                    });
-                    card.append(label,button); out.append(card);
-                }
+                out.append(card);
             }
         }
+        filter?.addEventListener('change',()=>{
+            if(history&&history.g===generation&&!fileBusy)render(history.data,history.id,history.p,history.g);
+        });
         providerInput.addEventListener('input',()=>{
-            generation++;
+            generation++;history=null;
+            if($('history-summary'))$('history-summary').textContent='';
+            if(filter)filter.value='all';
             $('results').replaceChildren(element('p','Select Refresh for this provider.','mw-empty'));
             status('files-status','');
         });
         $('refresh').addEventListener('click',async ()=>{
-            const g = ++generation;
+            const g = ++generation;history=null;
+            if($('history-summary'))$('history-summary').textContent='';
             $('refresh').disabled = true;
             $('results').replaceChildren();
             status('files-status','Reading native message history…');
@@ -261,12 +377,12 @@
                 const active = await identity();
                 if (g !== generation || !equal(id,active)) return;
                 const data = collectRecords(rows,id.destination,p);
-                render(data,id,p,g);
+                history={data,id,p,g};render(data,id,p,g);
                 status('files-status',data.records.length+' correlated request(s).'+
                     (data.rejected ? ' '+data.rejected+' response(s) rejected.' : ''));
             } catch(e) { if (g === generation) status('files-status',String(e.message || e),true); }
             finally { $('refresh').disabled = false; }
         });
     }
-    return Object.freeze({normalize,collectRecords,exportName,countFrames,verifyBlob,mount});
+    return Object.freeze({normalize,collectRecords,nativeDelivery,requestStatus,freshness,exportName,countFrames,verifyBlob,exportDesktop,mount});
 });
