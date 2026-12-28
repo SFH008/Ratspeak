@@ -61,6 +61,8 @@ mod stored_attachment;
 mod maritime_export;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod maritime_library;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod maritime_signalk;
 #[cfg(any(target_os = "android", target_os = "ios", test))]
 mod text_share;
 
@@ -1291,6 +1293,8 @@ pub fn run() {
             maritime_export::save_maritime_forecast,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             maritime_library::list_maritime_forecasts,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_signalk::publish_maritime_forecast,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             maritime_library::verify_maritime_forecast,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]

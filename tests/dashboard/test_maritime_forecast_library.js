@@ -27,3 +27,10 @@ test('external selection includes only explicitly selected and verified files ac
     verified.add(lib.entryKey(i));
     assert.deepEqual(lib.selectedPaths([g,i,a],verified,chosen),[g.path,i.path]);
 });
+test('publication selection uses only verified, operator-selected records',()=>{
+    const records=['GFS','ICON-EU','AROME'].map(model=>({path:'/Weather/'+model,record:{filename:model,manifest:{model,sha256:model}}}));
+    const [g,i,a]=records;
+    const verified=new Set([lib.entryKey(g),lib.entryKey(i)]);
+    const chosen=new Set([lib.entryKey(i),lib.entryKey(a)]);
+    assert.deepEqual(lib.selectedRecords(records,verified,chosen),[i]);
+});

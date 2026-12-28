@@ -82,3 +82,7 @@
 .mw-record .mw-delete-confirm { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; min-width:0; border-top:1px solid var(--border-control); padding-top:12px; }
 .mw-delete-confirm .mw-actions { min-width:0; }
 .mw-delete-confirm .mw-actions .ui-btn { flex:0 0 auto; max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+
+.ml-signalk { border:1px solid var(--border-control); border-radius:var(--radius-lg); padding:12px; margin:12px 0; min-width:0; }
+.ml-signalk summary { cursor:pointer; font-weight:600; }
+.ml-signalk-form { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding-top:12px; }

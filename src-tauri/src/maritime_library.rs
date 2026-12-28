@@ -182,7 +182,7 @@ fn selected(directory: &Path, filename: &str, sha: &str) -> Result<Record, Shell
     Ok(record)
 }
 
-fn verify_local(directory: &Path, filename: &str, sha: &str) -> Result<String, ShellError> {
+pub(crate) fn load_verified(directory: &Path, filename: &str, sha: &str) -> Result<(Record, Vec<u8>), ShellError> {
     let record = selected(directory, filename, sha)?;
     let path = directory.join(filename);
     let meta = fs::symlink_metadata(&path).map_err(|_| error("Forecast file unavailable"))?;
@@ -195,7 +195,12 @@ fn verify_local(directory: &Path, filename: &str, sha: &str) -> Result<String, S
         .map_err(|_| error("Could not read forecast file"))?;
     super::maritime_export::validate(&bytes, size, sha,
         record.manifest["message_count"].as_u64().unwrap_or(0) as usize)?;
-    Ok(path.to_string_lossy().into_owned())
+    Ok((record, bytes))
+}
+
+fn verify_local(directory: &Path, filename: &str, sha: &str) -> Result<String, ShellError> {
+    load_verified(directory, filename, sha)?;
+    Ok(directory.join(filename).to_string_lossy().into_owned())
 }
 
 fn delete_local(directory: &Path, filename: &str, sha: &str) -> Result<(), ShellError> {

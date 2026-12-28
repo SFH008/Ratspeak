@@ -139,6 +139,7 @@ var _RS_LOCAL_COMMANDS = Object.freeze([
     'save_stored_attachment_native',
     'save_maritime_forecast',
     'list_maritime_forecasts',
+    'publish_maritime_forecast',
     'verify_maritime_forecast',
     'delete_maritime_forecast',
     'save_image_to_photos',

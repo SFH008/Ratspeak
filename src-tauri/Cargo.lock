@@ -4182,6 +4182,7 @@ dependencies = [
  "ratspeak-ipc-client",
  "ratspeak-messenger",
  "ratspeak-shell",
+ "reqwest",
  "rfd",
  "serde",
  "serde_json",

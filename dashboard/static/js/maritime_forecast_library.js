@@ -36,6 +36,9 @@
     function selectedPaths(data,verified,chosen){
         return data.filter(e=>verified.has(entryKey(e))&&chosen.has(entryKey(e))).map(e=>e.path);
     }
+    function selectedRecords(data,verified,chosen){
+        return data.filter(e=>verified.has(entryKey(e))&&chosen.has(entryKey(e)));
+    }
     function time(s){
         const date=new Date(s);
         return Number.isFinite(date.getTime())?date.toISOString().slice(0,16).replace('T',' ')+' UTC':'Unknown';
@@ -46,12 +49,16 @@
         panel.hidden=false;
         const refresh=$('refresh'),filter=$('filter'),status=$('status'),list=$('list');
         const copy=$('copy'),selection=$('selection');
+        const skServer=$('sk-server'),skToken=$('sk-token'),skTokenFile=$('sk-token-file'),skPublish=$('sk-publish'),skStatus=$('sk-status');
         let data=[],busy=false,confirmKey=null;
         const verified=new Set(),chosen=new Set(),feedback=new Map();
         const element=(tag,text,cls)=>{const el=doc.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;};
         function selectionStatus(){
             const paths=selectedPaths(data,verified,chosen);
             copy.disabled=busy||!paths.length;
+            const hasToken=!!skToken.value.trim(),hasFile=!!skTokenFile.value.trim();
+            skPublish.disabled=busy||!paths.length||!skServer.value.trim()||hasToken===hasFile;
+            skServer.disabled=busy;skToken.disabled=busy;skTokenFile.disabled=busy;
             selection.textContent=paths.length?paths.length+' verified file(s) selected':'No verified files selected';
         }
         function button(label,action,disabled=false){
@@ -170,7 +177,32 @@
                 selection.textContent=ok?paths.length+' file path(s) copied for external use':'Could not copy paths; see File and provenance';
             }catch(_){selection.textContent='Could not copy paths; see File and provenance';}
         });
+        skServer.addEventListener('input',selectionStatus);
+        skToken.addEventListener('input',selectionStatus);
+        skTokenFile.addEventListener('input',selectionStatus);
+        skPublish.addEventListener('click',async()=>{
+            const rows=selectedRecords(data,verified,chosen);
+            const server=skServer.value.trim();
+            const token=skToken.value.trim();
+            const tokenFile=skTokenFile.value.trim()||null;
+            if(busy||!rows.length||!server||!!token===!!tokenFile)return;
+            skToken.value='';confirmKey=null;setBusy(true);
+            const receipts=[];
+            try{
+                for(const e of rows){
+                    skStatus.textContent='Publishing or checking '+e.record.manifest.model+' ('+(receipts.length+1)+'/'+rows.length+')…';
+                    const r=await RS.invoke('publish_maritime_forecast',{
+                        filename:e.record.filename,sha256:e.record.manifest.sha256,server,token,tokenFile
+                    });
+                    if(!r?.dataset_id||!r?.version)throw Error('Missing publication confirmation');
+                    receipts.push(e.record.manifest.model+': '+(r.already_published?'already published, verified':'published and verified')+' · '+r.dataset_id);
+                }
+                skStatus.textContent=receipts.join(' | ');
+            }catch(err){
+                skStatus.textContent=(receipts.length?receipts.join(' | ')+' | ':'')+'Stopped: '+String(err.message||err);
+            }finally{setBusy(false);}
+        });
         filter.addEventListener('change',()=>{confirmKey=null;render();});
     }
-    return Object.freeze({validity,select,parameterLabels,entryKey,selectedPaths,mount});
+    return Object.freeze({validity,select,parameterLabels,entryKey,selectedPaths,selectedRecords,mount});
 });
