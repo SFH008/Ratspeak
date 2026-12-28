@@ -170,6 +170,64 @@ pub(crate) async fn list_maritime_forecasts(app: AppHandle) -> Result<Inventory,
         .map_err(|_| error("Forecast inventory task failed"))?
 }
 
+// Resolve only an explicitly selected registered filename, never an arbitrary path.
+fn selected(directory: &Path, filename: &str, sha: &str) -> Result<Record, ShellError> {
+    if !super::maritime_export::valid_name(filename) || !is_hex(sha, 64) {
+        return Err(error("Invalid forecast selection"));
+    }
+    let record = read_record(&directory.join(format!("{filename}.json")))?;
+    if record.filename != filename || record.manifest["sha256"].as_str() != Some(sha) {
+        return Err(error("Forecast selection changed; refresh the library"));
+    }
+    Ok(record)
+}
+
+fn verify_local(directory: &Path, filename: &str, sha: &str) -> Result<String, ShellError> {
+    let record = selected(directory, filename, sha)?;
+    let path = directory.join(filename);
+    let meta = fs::symlink_metadata(&path).map_err(|_| error("Forecast file unavailable"))?;
+    let size = record.manifest["size"].as_u64().unwrap_or(0);
+    if !meta.file_type().is_file() || meta.len() != size {
+        return Err(error("Forecast file size or type differs"));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(&path).and_then(|f| f.take(super::maritime_export::MAX_BYTES + 1).read_to_end(&mut bytes))
+        .map_err(|_| error("Could not read forecast file"))?;
+    super::maritime_export::validate(&bytes, size, sha,
+        record.manifest["message_count"].as_u64().unwrap_or(0) as usize)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn delete_local(directory: &Path, filename: &str, sha: &str) -> Result<(), ShellError> {
+    selected(directory, filename, sha)?;
+    let path = directory.join(filename);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_file() => {
+            fs::remove_file(&path).map_err(|_| error("Could not delete forecast file; metadata retained"))?;
+        }
+        Ok(_) => return Err(error("Refusing to delete a non-regular forecast file")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+        Err(_) => return Err(error("Forecast file unavailable; nothing deleted")),
+    }
+    fs::remove_file(directory.join(format!("{filename}.json")))
+        .map_err(|_| error("Forecast file is absent, but metadata removal failed; refresh and retry"))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn verify_maritime_forecast(app: AppHandle, filename: String, sha256: String) -> Result<String, ShellError> {
+    let directory = directory(&app)?;
+    tauri::async_runtime::spawn_blocking(move || verify_local(&directory, &filename, &sha256)).await
+        .map_err(|_| error("Forecast verification task failed"))?
+}
+
+#[tauri::command]
+pub(crate) async fn delete_maritime_forecast(app: AppHandle, filename: String, sha256: String) -> Result<(), ShellError> {
+    let directory = directory(&app)?;
+    tauri::async_runtime::spawn_blocking(move || delete_local(&directory, &filename, &sha256)).await
+        .map_err(|_| error("Forecast deletion task failed"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,15 +235,22 @@ mod tests {
     #[test]
     fn persistent_inventory_and_missing_files() {
         let dir = tempfile::tempdir().unwrap();
+        use sha2::{Digest, Sha256};
+        let mut frame = [0u8;20];
+        frame[..4].copy_from_slice(b"GRIB");
+        frame[7] = 2;
+        frame[8..16].copy_from_slice(&20u64.to_be_bytes());
+        frame[16..].copy_from_slice(b"7777");
+        let sha = format!("{:x}", Sha256::digest(frame));
         let r = Record::new("forecast-test.grib2".into(), "a".repeat(32), json!({
             "type":"maritime.weather.response","version":1,"request_id":"b".repeat(32),
             "model":"GFS","run":"2026-12-28T00:00:00Z","source_id":"NOAA","source_version":"c".repeat(64),
             "bounds":[-5,46,-4.5,46.5],"forecast_times":["2026-12-28T11:00:00Z"],
             "resolutionDegrees":0.25,"fields":[["10u","heightAboveGround",10]],
-            "size":20,"sha256":"d".repeat(64),"message_count":1
+            "size":20,"sha256":sha.clone(),"message_count":1
         })).unwrap();
         let file = dir.path().join(&r.filename);
-        fs::write(&file,[0;20]).unwrap();
+        fs::write(&file,frame).unwrap();
         assert_eq!(scan(dir.path()).unwrap().unregistered_files,1);
         register(dir.path(),&r).unwrap();
         register(dir.path(),&r).unwrap();
@@ -193,7 +258,22 @@ mod tests {
         assert_eq!(inventory.entries.len(),1);
         assert_eq!(inventory.entries[0].file_status,"listed");
         assert_eq!(inventory.unregistered_files,0);
-        fs::remove_file(file).unwrap();
+        assert!(verify_local(dir.path(), &r.filename, &sha).is_ok());
+        assert!(delete_local(dir.path(), &r.filename, &"d".repeat(64)).is_err());
+        assert!(delete_local(dir.path(), "../forecast-test.grib2", &sha).is_err());
+        assert!(file.exists());
+        fs::write(&file, [0;20]).unwrap();
+        assert!(verify_local(dir.path(), &r.filename, &sha).is_err());
+        fs::write(&file, frame).unwrap();
+        let other = dir.path().join("unrelated.grib2");
+        fs::write(&other, frame).unwrap();
+        delete_local(dir.path(), &r.filename, &sha).unwrap();
+        assert!(!file.exists());
+        assert!(other.exists());
+        assert!(scan(dir.path()).unwrap().entries.is_empty());
+        register(dir.path(), &r).unwrap();
         assert_eq!(scan(dir.path()).unwrap().entries[0].file_status,"missing");
+        delete_local(dir.path(), &r.filename, &sha).unwrap();
+        assert!(scan(dir.path()).unwrap().entries.is_empty());
     }
 }

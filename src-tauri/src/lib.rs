@@ -1291,6 +1291,10 @@ pub fn run() {
             maritime_export::save_maritime_forecast,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             maritime_library::list_maritime_forecasts,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_library::verify_maritime_forecast,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_library::delete_maritime_forecast,
             #[cfg(any(target_os = "android", target_os = "ios"))]
             save_stored_attachment_native,
             request_microphone_permission,

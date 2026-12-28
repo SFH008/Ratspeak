@@ -13,3 +13,17 @@ test('model filters do not combine or replace different forecasts',()=>{
     assert.deepEqual(lib.select([g,i],'all'),[g,i]);
     assert.deepEqual(lib.select([g,i],'ICON-EU'),[i]);
 });
+test('human-readable parameters preserve unknown fields and distinguish partial wind',()=>{
+    const u=['10u','heightAboveGround',10],v=['10v','heightAboveGround',10];
+    assert.deepEqual(lib.parameterLabels([u,v,['prmsl','meanSea',0],['cape','surface',0]]),
+        ['Wind (10 m)','Mean sea-level pressure','cape surface 0']);
+    assert.deepEqual(lib.parameterLabels([v]),['Northward wind (10 m)']);
+});
+test('external selection includes only explicitly selected and verified files across models',()=>{
+    const e=(name,model)=>({path:'/Weather/'+name,record:{filename:name,manifest:{sha256:name,model}}});
+    const g=e('gfs','GFS'),i=e('icon','ICON-EU'),a=e('arome','AROME');
+    const chosen=new Set([lib.entryKey(g),lib.entryKey(i)]),verified=new Set([lib.entryKey(g),lib.entryKey(a)]);
+    assert.deepEqual(lib.selectedPaths([g,i,a],verified,chosen),[g.path]);
+    verified.add(lib.entryKey(i));
+    assert.deepEqual(lib.selectedPaths([g,i,a],verified,chosen),[g.path,i.path]);
+});

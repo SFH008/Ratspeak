@@ -77,3 +77,8 @@
 .mh-file { border-top:1px solid var(--border-control); padding-top:10px; display:grid; gap:6px; }
 .mh-file h4 { font-size:.95rem; margin:0; }
 .mh-file-status { font-size:.83rem; font-weight:600; margin:4px 0; color:var(--text-secondary); overflow-wrap:anywhere; }
+
+/* Keep the permanent-delete confirmation separate from inline review checkboxes. */
+.mw-record .mw-delete-confirm { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; min-width:0; border-top:1px solid var(--border-control); padding-top:12px; }
+.mw-delete-confirm .mw-actions { min-width:0; }
+.mw-delete-confirm .mw-actions .ui-btn { flex:0 0 auto; max-width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere; }

@@ -17,7 +17,7 @@ pub(crate) fn valid_name(name: &str) -> bool {
         && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
 }
 
-fn validate(data: &[u8], size: u64, sha256: &str, message_count: usize) -> Result<(), ShellError> {
+pub(crate) fn validate(data: &[u8], size: u64, sha256: &str, message_count: usize) -> Result<(), ShellError> {
     if data.len() as u64 != size || size == 0 || size > MAX_BYTES {
         return Err(ShellError::internal("Attachment size mismatch"));
     }
