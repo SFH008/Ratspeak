@@ -16,8 +16,8 @@ else:
     import weather_acquisition as acquisition
     import weather_grib as grib
 
-MODELS = ("GFS", "ICON-EU", "AROME", "ARPEGE", "GFS-WAVE", "GWAM", "EWAM")
-AUTH_MODELS = ("AROME", "ARPEGE")
+MODELS = ("GFS", "ICON-EU", "AROME", "ARPEGE", "GFS-WAVE", "GWAM", "EWAM", "MFWAM-GLOB01", "MFWAM-FRANCE")
+AUTH_MODELS = ("AROME", "ARPEGE", "MFWAM-GLOB01", "MFWAM-FRANCE")
 MAX_CONFIG_BYTES = 16384
 
 
@@ -102,13 +102,14 @@ class MultiModelBackend:
 def configured_backend(config_path, cache_root):
     config = read_config(config_path)
     if __package__:
-        from . import weather_gfs as gfs, weather_icon as icon, weather_meteofrance as mf, weather_wave_gfs as wave, weather_gwam as gwam
+        from . import weather_gfs as gfs, weather_icon as icon, weather_meteofrance as mf, weather_wave_gfs as wave, weather_gwam as gwam, weather_mfwam as mfwam
     else:
         import weather_gfs as gfs
         import weather_icon as icon
         import weather_meteofrance as mf
         import weather_wave_gfs as wave
         import weather_gwam as gwam
+        import weather_mfwam as mfwam
     workers = {}
     for model, key_file in config.items():
         # One bounded cache per model; no cross-model cache collisions or
@@ -120,6 +121,8 @@ def configured_backend(config_path, cache_root):
             worker = acquisition.AcquisitionBackend(wave.GfsWaveSource(),cache)
         elif model in ("GWAM","EWAM"):
             worker = gwam.SystemGwamBackend(cache,model)
+        elif model in mfwam.MODELS:
+            worker = mfwam.SystemMfwamBackend(cache,model,key_file)
         elif model == "ICON-EU":
             worker = icon.SystemIconBackend(cache)
         else:

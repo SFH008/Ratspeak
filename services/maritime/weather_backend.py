@@ -75,6 +75,7 @@ def plan_for_manifest(request, manifest, now):
     grib.require(grib.model_matches(w, manifest.get("model")), "Response model differs from request")
     box = [w["bounds"][k] for k in ("west", "south", "east", "north")]
     model_fields = grib.fields_for_model(manifest.get("model"))
+    grib.require(all(p in model_fields for p in w["parameters"]), "Requested parameters differ from model")
     fields = sorted({f for p in w["parameters"] for f in model_fields[p]})
     grib.require(manifest.get("bounds") == box
                  and grib.grid_definition(manifest) == grib.grid_definition(w)

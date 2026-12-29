@@ -19,3 +19,15 @@ test('DWD and NOAA share physical product IDs but retain model-specific native f
     assert.deepEqual(parameters.fieldsForModel('GFS-WAVE').wave_height_significant,[['swh','surface',1]]);
     assert.equal(parameters.fieldLabel(['swh','meanSea',0]),'Significant combined wave height');
 });
+test('MFWAM model-specific mean period does not get labelled DWD energy period',()=>{
+    for(const model of ['MFWAM-GLOB01','MFWAM-FRANCE']){
+        const py=JSON.parse(execFileSync(process.env.PYTHON||'python3',['-c',
+            'import json,sys; from services.maritime.weather_parameters import fields_for_model; print(json.dumps(fields_for_model(sys.argv[1])))',model],
+            {encoding:'utf8'}));
+        assert.deepEqual(parameters.fieldsForModel(model),py);
+        assert.equal(Object.keys(py).length,10);
+        assert.equal(parameters.fieldLabel(['mwp','meanSea',0],model),'Combined wave mean period');
+        assert.equal(parameters.fieldsForModel(model).wave_energy_period,undefined);
+    }
+    assert.equal(parameters.fieldLabel(['mwp','meanSea',0],'GWAM'),'Wave energy period (Tm-10)');
+});

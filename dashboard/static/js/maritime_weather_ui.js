@@ -52,7 +52,9 @@
             typeof m.filename !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}\.grib2$/.test(m.filename) ||
             !equal(m.bounds, [w.bounds.west,w.bounds.south,w.bounds.east,w.bounds.north]) ||
             !maritime.sameGrid(m,w)) return false;
-        const fields = w.parameters.flatMap(p => parameters.fieldsForModel(m.model)[p]).map(f => JSON.stringify(f)).sort();
+        const modelFields=parameters.fieldsForModel(m.model);
+        if(!w.parameters.every(p=>Object.hasOwn(modelFields,p)))return false;
+        const fields = w.parameters.flatMap(p => modelFields[p]).map(f => JSON.stringify(f)).sort();
         if (!Array.isArray(m.fields) || !equal(m.fields.map(f => JSON.stringify(f)).sort(),fields)) return false;
         if (!Array.isArray(m.forecast_times) || m.forecast_times.length !== w.forecastHours/w.stepHours+1 ||
             m.message_count !== m.forecast_times.length * fields.length) return false;

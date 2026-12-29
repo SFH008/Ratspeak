@@ -97,12 +97,12 @@ def request_settings(model, request, now):
     return box, fields, times
 
 
-def common_runs(raw, fields, now):
+def common_runs(raw, fields, now, coverages=COVERAGES):
     """Only choose actual advertised runs common to every requested field."""
     try:
         root = ET.fromstring(raw)
         grib.require(root.tag.rsplit("}",1)[-1] == "Capabilities", "Invalid WCS catalogue")
-        runs = {COVERAGES[field][0]: set() for field in fields}
+        runs = {coverages[field][0]: set() for field in fields}
         for node in root.iter():
             if node.tag.rsplit("}",1)[-1] != "CoverageId" or not node.text:
                 continue
@@ -120,14 +120,14 @@ def common_runs(raw, fields, now):
         raise grib.AcquisitionRejected("validation_failed") from None
 
 
-def endpoint(model, operation, params=()):
-    api, service, _, _, _ = MODELS[model]
+def endpoint(model, operation, params=(), models=MODELS):
+    api, service, _, _, _ = models[model]
     query = [("service","WCS"), ("version","2.0.1"), *params]
     return f"{BASE}/{api}/1.0/wcs/{service}/{operation}?" + urllib.parse.urlencode(query)
 
 
-def coverage_url(plan, field, valid):
-    name, height = COVERAGES[field]
+def coverage_url(plan, field, valid, models=MODELS, coverages=COVERAGES):
+    name, height = coverages[field]
     west, south, east, north = plan.bounds
     params = [
         ("coverageid", f"{name}___{plan.run:%Y-%m-%dT%H.%M.%SZ}"),
@@ -138,12 +138,13 @@ def coverage_url(plan, field, valid):
     ]
     if height is not None:
         params.append(("subset", f"height({height})"))
-    return endpoint(plan.model, "GetCoverage", params)
+    return endpoint(plan.model, "GetCoverage", params, models)
 
 
 class MeteoFranceSource:
+    models = MODELS
     def __init__(self, model, key_file, opener=None, clock=time.monotonic, sleep=time.sleep):
-        grib.require(model in MODELS, "Unsupported Météo-France model")
+        grib.require(model in self.models, "Unsupported Météo-France model")
         self.model = model
         self.key_file = Path(key_file)
         read_key(self.key_file)  # fail at startup without contacting upstream

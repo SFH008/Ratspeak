@@ -67,6 +67,25 @@ for product, (field, param_id, raw, unit) in DWD_WAVE_PRODUCTS.items():
     PARAMETERS.setdefault(product, spec)
     WAVE_CODES[field] = raw
 
+# MFWAM standard GRIB2 identities were checked against the native France
+# package. Its combined mean period is not promised to be DWD Tm-10.
+MFWAM_WAVE_PRODUCTS = {
+    p: DWD_WAVE_PRODUCTS[p] for p in (
+        "wave_height_significant","wave_mean_direction","wind_wave_height",
+        "wind_wave_mean_period","wind_wave_direction","swell_total_height",
+        "swell_total_mean_period","swell_total_direction")
+}
+MFWAM_WAVE_PRODUCTS.update({
+    "wave_mean_period": (("mwp","meanSea",0),140232,(10,0,15),"s"),
+    "wave_peak_period": (("pp1d","meanSea",0),140231,(10,0,34),"s"),
+})
+MFWAM_FIELDS = {}
+for product, (field, param_id, raw, unit) in MFWAM_WAVE_PRODUCTS.items():
+    spec = Parameter((field,), param_id, "instant", 0)
+    MFWAM_FIELDS[product] = spec.fields
+    PARAMETERS.setdefault(product, spec)
+    WAVE_CODES[field] = raw
+
 FIELDS = {name: product.fields for name,product in PARAMETERS.items()}
 STATISTICS = {field: product for product in PARAMETERS.values()
               if product.step_type is not None for field in product.fields}
@@ -76,9 +95,14 @@ for product, (field, param_id, raw, unit) in DWD_WAVE_PRODUCTS.items():
     STATISTICS[field] = Parameter((field,),param_id,"instant",0)
 
 def fields_for_model(model):
-    if isinstance(model,str) and model.strip().upper() in ("GWAM","EWAM"):
-        return {**FIELDS, **DWD_FIELDS}
-    return FIELDS
+    name = model.strip().upper() if isinstance(model,str) else ""
+    if name in ("MFWAM-GLOB01","MFWAM-FRANCE"):
+        return MFWAM_FIELDS
+    # Mean vs energy period share a raw code; never infer both from one field.
+    fields = {p:f for p,f in FIELDS.items() if p != "wave_mean_period"}
+    if name in ("GWAM","EWAM"):
+        return {**fields, **DWD_FIELDS}
+    return fields
 
 def matches_statistics(field, param_id, step_type, start_step, end_step, step_units):
     """ecCodes steps in hours (unit code 1); check actual statistical window."""
@@ -108,3 +132,5 @@ UNITS.update({field: {unit} for field, _, _, unit in DWD_WAVE_PRODUCTS.values()}
 
 def matches_units(field, units):
     return field not in UNITS or units in UNITS[field]
+
+UNITS.update({field: {unit} for field, _, _, unit in MFWAM_WAVE_PRODUCTS.values()})

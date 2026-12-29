@@ -106,7 +106,7 @@ class MultiTests(unittest.TestCase):
     def test_explicit_dispatch_no_other_source_on_error(self):
         workers=self.workers()
         backend=multi.MultiModelBackend(workers)
-        for model,res in zip(multi.MODELS,(.25,.0625,.025,.1,.25,.25,None)):
+        for model,res in zip(multi.MODELS,(.25,.0625,.025,.1,.25,.25,None,.1,.025)):
             for worker in workers.values():
                 worker.fulfil.reset_mock()
             req=request(model,res)

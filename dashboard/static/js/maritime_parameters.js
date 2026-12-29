@@ -27,7 +27,9 @@
         swell_total_height:{label:'Total swell height',unit:'m',fields:[['shts','meanSea',0]],default:false},
         swell_total_mean_period:{label:'Total swell mean period',unit:'s',fields:[['mpts','meanSea',0]],default:false},
         swell_total_peak_period:{label:'Total swell peak period',unit:'s',fields:[['pp1ds','meanSea',0]],default:false},
-        swell_total_direction:{label:'Total swell direction',unit:'° true',fields:[['swdir','meanSea',0]],default:false}
+        swell_total_direction:{label:'Total swell direction',unit:'° true',fields:[['swdir','meanSea',0]],default:false},
+        wave_mean_period:{label:'Combined wave mean period',unit:'s',fields:[['mwp','meanSea',0]],default:false},
+        wave_peak_period:{label:'Combined wave peak period',unit:'s',fields:[['pp1d','meanSea',0]],default:false}
     });
     const ids=Object.keys(registry);
     const fields=Object.fromEntries(ids.map(p=>[p,registry[p].fields]));
@@ -38,10 +40,19 @@
         wind_wave_mean_period:[['mpww','meanSea',0]],
         wind_wave_direction:[['wvdir','meanSea',0]]
     };
-    const fieldsForModel=model=>['GWAM','EWAM'].includes(String(model).trim().toUpperCase())?{...fields,...dwdFields}:fields;
+    const mfwamModels=['MFWAM-GLOB01','MFWAM-FRANCE'];
+    const mfwamIds=['wave_height_significant','wave_mean_direction','wind_wave_height','wind_wave_mean_period',
+        'wind_wave_direction','swell_total_height','swell_total_mean_period','swell_total_direction','wave_mean_period','wave_peak_period'];
+    const fieldsForModel=model=>{
+        const name=String(model).trim().toUpperCase();
+        if(mfwamModels.includes(name))return Object.fromEntries(mfwamIds.map(p=>[p,dwdFields[p]||fields[p]]));
+        const {wave_mean_period:unused,...withoutMean}=fields;
+        return ['GWAM','EWAM'].includes(name)?{...withoutMean,...dwdFields}:withoutMean;
+    };
     // Library labels can recognise native fields even without provider info.
-    const fieldLabel=f=>{
-        const match=ids.find(p=>p!=='wind'&&[...registry[p].fields,...(dwdFields[p]||[])].some(v=>JSON.stringify(v)===JSON.stringify(f)));
+    const fieldLabel=(f,model)=>{
+        const mapped=fieldsForModel(model);
+        const match=ids.find(p=>p!=='wind'&&Object.hasOwn(mapped,p)&&[...mapped[p],...(!model?(dwdFields[p]||[]):[])].some(v=>JSON.stringify(v)===JSON.stringify(f)));
         return match?label(match):null;
     };
     const fieldCount=params=>params.reduce((n,p)=>n+(fields[p]?.length||0),0);

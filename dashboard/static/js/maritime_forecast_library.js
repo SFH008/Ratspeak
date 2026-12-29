@@ -18,7 +18,7 @@
     function select(entries,model){
         return entries.filter(e=>model==='all'||e.record?.manifest?.model===model);
     }
-    function parameterLabels(fields){
+    function parameterLabels(fields,model){
         const id=f=>Array.isArray(f)?f.join(' '):'Unknown field';
         const raw=fields.map(id);
         const u='10u heightAboveGround 10',v='10v heightAboveGround 10';
@@ -27,7 +27,7 @@
         for(const [index,f] of raw.entries()){
             let label=f;
             if(f===u||f===v)label=paired?'Wind (10 m)':f===u?'Eastward wind (10 m)':'Northward wind (10 m)';
-            label=parameters.fieldLabel(fields[index])||label;
+            label=parameters.fieldLabel(fields[index],model)||label;
             if(!labels.includes(label))labels.push(label);
         }
         return labels;
@@ -113,7 +113,7 @@
                     element('p','Run: '+time(m.run),'mw-note'),
                     element('p','Valid: '+time(m.forecast_times[0])+' – '+time(m.forecast_times.at(-1)),'mw-note'),
                     element('p','Area (W, S, E, N): '+m.bounds.join(', ')+' · '+maritime.gridLabel(m),'mw-note'),
-                    element('p',parameterLabels(m.fields).join(' · '),'mw-note'),
+                    element('p',parameterLabels(m.fields,m.model).join(' · '),'mw-note'),
                     element('p',feedback.get(key)||states[e.file_status]||'File status unknown','mh-file-status'));
                 const detail=element('details',null,'mh-detail');
                 detail.append(element('summary','File and provenance'),
