@@ -40,7 +40,7 @@ class IconTests(unittest.TestCase):
         np.testing.assert_array_equal(ix,[0,1,2,3])
         self.assertLess(d,1e-6)
         self.assertEqual((ni,nj),(2,2))
-        with self.assertRaisesRegex(ValueError,"refusing extrapolation"):
+        with self.assertRaisesRegex(ValueError,"outside the source extent"):
             icon.mapping(lat,lon,(-5,47,-4.9375,47.0625),.0625)
 
     def test_download_bounded_and_only_404_is_run_fallback(self):
@@ -95,6 +95,10 @@ class IconTests(unittest.TestCase):
             with patch.object(icon.subprocess,"run",return_value=Mock(returncode=2,stdout="")):
                 with self.assertRaisesRegex(ValueError,"acquisition unavailable"):
                     worker.fulfil(req,output)
+            with patch.object(icon.subprocess,"run",return_value=Mock(returncode=2,stdout='{"code":"unsupported_area"}')):
+                with self.assertRaises(acq.grib.AcquisitionRejected) as caught:
+                    worker.fulfil(req,output)
+                self.assertEqual(caught.exception.code,"unsupported_area")
             self.assertFalse(output.exists())
 
 

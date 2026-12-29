@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from typing import Protocol
 
@@ -47,13 +48,14 @@ class Plan:
     times: tuple
     bounds: tuple
     fields: tuple
-    resolution: float
+    resolution: float | tuple
 
     def identity(self):
         return {"source_id": self.source_id, "model": self.model,
                 "run": grib.iso(self.run), "forecast_times": [grib.iso(t) for t in self.times],
                 "bounds": list(self.bounds), "fields": [list(f) for f in self.fields],
-                "resolutionDegrees": self.resolution}
+                **({"gridResolutionDegrees":{"longitude":self.resolution[0],"latitude":self.resolution[1]}}
+                   if isinstance(self.resolution,tuple) else {"resolutionDegrees":self.resolution})}
 
     def manifest(self, request_id, raw, filename):
         identity = self.identity()
@@ -194,8 +196,8 @@ class AcquisitionBackend:
             processing = {}
             if isinstance(captured, Acquired):
                 raw, processing = captured.raw, captured.processing
-            grib.require(isinstance(raw, bytes) and 0 < len(raw) <= budget,
-                         "Acquired file exceeds requested byte budget")
+            grib.require_acquisition(isinstance(raw, bytes) and len(raw)>0,"validation_failed")
+            grib.require_acquisition(len(raw)<=budget,"file_limit")
             manifest = plan.manifest(request["request_id"], raw, "forecast.grib2")
             if processing:
                 manifest["source_version"] = sha(canonical({"identity": plan.identity(),
@@ -208,16 +210,16 @@ class AcquisitionBackend:
                 staged.write_bytes(raw)
                 try:
                     backend.verify_file(request, manifest, staged, now)
-                except (ValueError, OSError):
+                except (ValueError, OSError, subprocess.SubprocessError) as exc:
                     if from_cache:
                         # Invalid cached content is never delivered; acquire afresh
                         # on an explicit subsequent request or after cache cleanup.
-                        raise ValueError("Cached forecast failed validation")
-                    raise
+                        raise grib.AcquisitionRejected("validation_failed") from exc
+                    raise grib.AcquisitionRejected("validation_failed") from exc
             if not from_cache:
                 self.cache.put(plan, captured)
             with output.open("xb") as stream:
                 stream.write(raw)
             return {**manifest, "filename": output.name,
                     "processing": {**processing, "acquisition": "cached_subset" if from_cache else "on_demand"}}
-        raise ValueError("No compatible available model run")
+        raise grib.AcquisitionRejected("source_unavailable")

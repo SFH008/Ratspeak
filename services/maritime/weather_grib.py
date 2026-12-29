@@ -6,11 +6,37 @@ import re
 from pathlib import Path
 import subprocess
 
-FIELDS = {
-    "wind": (("10u", "heightAboveGround", 10), ("10v", "heightAboveGround", 10)),
-    "pressure": (("prmsl", "meanSea", 0),),
-}
+if __package__:
+    from .weather_parameters import FIELDS, STATISTICS, matches_statistics, matches_units, WAVE_CODES, fields_for_model
+else:
+    from weather_parameters import FIELDS, STATISTICS, matches_statistics, matches_units, WAVE_CODES, fields_for_model
+
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # Local service safety ceiling, not a radio limit.
+
+# Stable, bounded protocol categories. Never transmit arbitrary exception text.
+REJECTION_MESSAGES = {
+    "model_required": "Select an explicit forecast model for this provider.",
+    "unsupported_model": "Requested model is not supported by this provider.",
+    "unsupported_grid": "Requested grid resolution is not supported.",
+    "unsupported_area": "Requested area is outside the source extent or not aligned to the grid.",
+    "unsupported_parameters": "Requested weather parameters are not supported.",
+    "unsupported_times": "Requested forecast duration, interval or time count exceeds source limits.",
+    "file_limit": "Requested maximum file size is insufficient for this forecast.",
+    "source_unavailable": "The upstream forecast source or compatible model run is unavailable.",
+    "validation_failed": "The acquired GRIB2 failed validation; no file was sent.",
+}
+
+class AcquisitionRejected(ValueError):
+    def __init__(self,code):
+        if code not in REJECTION_MESSAGES:
+            raise ValueError("Unknown acquisition rejection")
+        self.code=code
+        super().__init__(REJECTION_MESSAGES[code])
+
+def require_acquisition(condition,code):
+    if not condition:
+        raise AcquisitionRejected(code)
+
 
 class CandidateUnsuitable(ValueError):
     """The forecast cannot satisfy this request; another source may be suitable."""
@@ -60,6 +86,36 @@ def finite_number(value):
         return False
 
 
+def grid_definition(value):
+    """Exclusive scalar or explicit two-axis wire geometry (EWAM only).
+
+    Never describe a rectangular grid with a legacy scalar. Older clients
+    fail closed rather than interpreting either increment as square.
+    """
+    scalar = "resolutionDegrees" in value
+    axes = "gridResolutionDegrees" in value
+    require(scalar != axes, "Specify exactly one grid representation")
+    rectangular = value.get("model", "").strip().upper() == "EWAM" if isinstance(value.get("model"), str) else False
+    require(axes == rectangular, "Grid representation differs from model")
+    def valid(n):
+        return finite_number(n) and .001 <= n <= 180
+    if scalar:
+        n = value["resolutionDegrees"]
+        require(valid(n), "Invalid grid resolution")
+        return {"resolutionDegrees": n}
+    g = value["gridResolutionDegrees"]
+    require(isinstance(g, dict) and set(g)=={"longitude","latitude"}
+            and all(valid(n) for n in g.values()), "Invalid two-axis resolution")
+    return {"gridResolutionDegrees": {"longitude":g["longitude"],"latitude":g["latitude"]}}
+
+
+def grid_axes(value):
+    g = grid_definition(value)
+    if "resolutionDegrees" in g:
+        return (g["resolutionDegrees"],)*2
+    return tuple(g["gridResolutionDegrees"][k] for k in ("longitude","latitude"))
+
+
 def hash_ok(value):
     return isinstance(value, str) and len(value) == 64 and all(
         c in "0123456789abcdef" for c in value)
@@ -72,6 +128,14 @@ def validate_grib(path, plan):
             "latitudeOfFirstGridPointInDegrees,longitudeOfFirstGridPointInDegrees,"
             "latitudeOfLastGridPointInDegrees,longitudeOfLastGridPointInDegrees,"
             "dataDate,dataTime,validityDate,validityTime")
+    check_statistics = any(tuple(field) in STATISTICS for field in plan["fields"])
+    check_wave = any(tuple(field) in WAVE_CODES for field in plan["fields"])
+    if check_statistics:
+        keys += ",paramId,stepType,startStep,endStep,stepUnits:i"
+        if check_wave:
+            keys += (",discipline,parameterCategory,parameterNumber,gridType,"
+                     "bitmapPresent,numberOfPoints,numberOfMissing,min,max")
+        keys += ",units"
     env = os.environ.copy()
     if Path("/usr/share/eccodes/definitions/boot.def").is_file():
         env.setdefault("ECCODES_DEFINITION_PATH", "/usr/share/eccodes/definitions")
@@ -84,9 +148,33 @@ def validate_grib(path, plan):
     def longitude(value):
         return (float(value) + 180) % 360 - 180
     for line in lines:
-        e, name, layer, level, ni, nj, dx, dy, lat1, lon1, lat2, lon2, rd, rt, vd, vt = line.split()
+        units_index = 30 if check_wave else 21
+        values = line.split(maxsplit=units_index) if check_statistics else line.split()
+        e, name, layer, level, ni, nj, dx, dy, lat1, lon1, lat2, lon2, rd, rt, vd, vt = values[:16]
+        field = (name,layer,int(level))
+        if check_statistics:
+            require(len(values)==units_index+1 and matches_statistics(field,*values[16:21])
+                    and matches_units(field,values[units_index]),
+                    "Decoded field statistics differ from requested parameter")
         require(e == "2" and int(ni) >= 2 and int(nj) >= 2, "Invalid GRIB2 grid")
-        suitable(all(abs(float(d) - plan["resolution"]) < 1e-6 for d in (dx, dy)),
+        if field in WAVE_CODES:
+            require(tuple(map(int,values[21:24]))==WAVE_CODES[field] and values[24]=="regular_ll",
+                    "Wave parameter code or grid type differs")
+            bitmap,points,missing=map(int,values[25:28])
+            require(points==int(ni)*int(nj) and 0<=missing<=points and bitmap in (0,1)
+                    and (missing==0 or bitmap==1)
+                    and (field[1]!="meanSea" or bitmap==1),"Invalid wave missing-value bitmap")
+            # All-missing partitions are legitimate. Keep original bytes and
+            # never fill a missing value with a synthetic zero.
+            if missing < points:
+                low,high=map(float,values[28:30])
+                require(math.isfinite(low) and math.isfinite(high) and 0<=low<=high,
+                        "Invalid wave value range")
+                if values[units_index]=="Degree true":
+                    require(high<=(360.01 if field[1]=="meanSea" else 360),"Invalid wave direction range")
+        resolution = plan["resolution"]
+        expected_axes = resolution if isinstance(resolution, tuple) else (resolution, resolution)
+        suitable(all(abs(float(d) - r) < 1e-6 for d,r in zip((dx,dy),expected_axes)),
                 "Original grid resolution differs from request")
         west, east = sorted((longitude(lon1), longitude(lon2)))
         south, north = sorted((float(lat1), float(lat2)))

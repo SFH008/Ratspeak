@@ -1,22 +1,30 @@
 // Initial weather UI. No automatic network transmission or file import.
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory(require('./maritime.js'), require('./maritime_lxmf.js'));
+        module.exports = factory(require('./maritime.js'), require('./maritime_lxmf.js'), require('./maritime_parameters.js'));
     } else {
-        const api = factory(root.RS.maritime, root.RS.maritimeLxmf);
+        const api = factory(root.RS.maritime, root.RS.maritimeLxmf, root.RS.maritimeParameters);
         root.RS.weatherUI = api;
         api.mount(root.document, root.RS, root.crypto);
     }
-})(typeof window !== 'undefined' ? window : globalThis, function (maritime, lxmf) {
+})(typeof window !== 'undefined' ? window : globalThis, function (maritime, lxmf, parameters) {
     'use strict';
     const LIMIT = 16 * 1024 * 1024;
     const ERRORS = Object.freeze({
         invalid_request: 'Request is invalid or exceeds this provider’s limits.',
         forecast_unavailable: 'No compatible forecast could be supplied. Check model availability, coverage, dates, grid, parameters and size.',
         provider_error: 'Forecast processing failed. Contact the provider operator.',
+        model_required: 'Select an explicit forecast model for this provider.',
+        unsupported_model: 'Requested model is not supported by this provider.',
+        unsupported_grid: 'Requested grid resolution is not supported.',
+        unsupported_area: 'Requested area is outside the source extent or not aligned to the grid.',
+        unsupported_parameters: 'Requested weather parameters are not supported.',
+        unsupported_times: 'Requested forecast duration, interval or time count exceeds source limits.',
+        file_limit: 'Requested maximum file size is insufficient for this forecast.',
+        source_unavailable: 'The upstream forecast source or compatible model run is unavailable.',
+        validation_failed: 'The acquired GRIB2 failed validation; no file was sent.',
     });
-    const FIELDS = {wind: [['10u','heightAboveGround',10], ['10v','heightAboveGround',10]],
-        pressure: [['prmsl','meanSea',0]]};
+    const FIELDS = parameters.fields;
     const hash = x => typeof x === 'string' && /^[a-f0-9]{32}$/i.test(x);
     const sha = x => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x);
     const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
@@ -43,8 +51,8 @@
             !Number.isSafeInteger(m.size) || m.size <= 0 || m.size > w.maxBytes ||
             typeof m.filename !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,120}\.grib2$/.test(m.filename) ||
             !equal(m.bounds, [w.bounds.west,w.bounds.south,w.bounds.east,w.bounds.north]) ||
-            m.resolutionDegrees !== w.resolutionDegrees) return false;
-        const fields = w.parameters.flatMap(p => FIELDS[p]).map(f => JSON.stringify(f)).sort();
+            !maritime.sameGrid(m,w)) return false;
+        const fields = w.parameters.flatMap(p => parameters.fieldsForModel(m.model)[p]).map(f => JSON.stringify(f)).sort();
         if (!Array.isArray(m.fields) || !equal(m.fields.map(f => JSON.stringify(f)).sort(),fields)) return false;
         if (!Array.isArray(m.forecast_times) || m.forecast_times.length !== w.forecastHours/w.stepHours+1 ||
             m.message_count !== m.forecast_times.length * fields.length) return false;
@@ -174,6 +182,7 @@
     function mount(doc, RS, crypto) {
         const $ = id => doc.getElementById('mw-'+id);
         if (!$('form')) return;
+        parameters.mount(doc,$('parameters'));
         const send = $('send'), retry = $('new'), providerInput = $('provider');
         let pending = null, busy = false, generation = 0, history=null, fileBusy=false;
         const checks=new Map(); // session-only verification history, not saved files
@@ -195,12 +204,12 @@
             return {hash:id.hash.toLowerCase(),destination:id.lxmf_destination.toLowerCase()};
         }
         function readForm() {
-            const number = id => $(id).value === '' ? NaN : Number($(id).value);
+            const number = id => !$(id)||$(id).value === '' ? NaN : Number($(id).value);
             return normalize({
                 bounds:{west:number('west'),east:number('east'),south:number('south'),north:number('north')},
-                parameters:['wind','pressure'].filter(p => $(p).checked),
+                parameters:parameters.ids.filter(p => $(p)?.checked),
                 model:$('model').value,
-                forecastHours:number('hours'),stepHours:number('step'),resolutionDegrees:number('resolution'),
+                forecastHours:number('hours'),stepHours:number('step'),...maritime.formGrid($('model').value,number('resolution'),number('resolution-lon'),number('resolution-lat')),
                 maxBytes:number('budget')*1024,
             });
         }
@@ -293,7 +302,7 @@
                 head.append(element('h3',(w.model||'Auto')+' forecast request'),badge);
                 card.append(head,element('p',utc(r.at),'mw-note'),
                     element('p','Area (W, S, E, N): '+[w.bounds.west,w.bounds.south,w.bounds.east,w.bounds.north].join(', '),'mw-note'),
-                    element('p',w.parameters.map(x=>x==='wind'?'Wind (10 m)':'Mean sea-level pressure').join(' · ')+' · '+w.resolutionDegrees+'° · '+w.forecastHours+' h / '+w.stepHours+' h interval','mw-note'),
+                    element('p',w.parameters.map(parameters.label).join(' · ')+' · '+maritime.gridLabel(w)+' · '+w.forecastHours+' h / '+w.stepHours+' h interval','mw-note'),
                     element('p','Request delivery: '+r.delivery.map(x=>DELIVERY[x]).join(' / '),'mw-note'));
                 const detail=element('details',null,'mh-detail');
                 detail.append(element('summary','Request details'),element('p','ID: '+r.id,'mw-note'),

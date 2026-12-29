@@ -38,24 +38,29 @@ SYSTEM_PYTHON = "/usr/bin/python3"
 WORKER_TIMEOUT = 600
 PARAMS = {("10u","heightAboveGround",10):"U_10M",
           ("10v","heightAboveGround",10):"V_10M",
-          ("prmsl","meanSea",0):"PMSL"}
+          ("prmsl","meanSea",0):"PMSL",
+          ("max_i10fg","heightAboveGround",10):"VMAX_10M",
+          ("2t","heightAboveGround",2):"T_2M",
+          ("CAPE_ML","unknown",0):"CAPE_ML"}
+PARAMETERS = ("wind","pressure","gust_10m_1h_max","air_temperature_2m","cape_mean_layer")
 
 
 def plans(request, now):
     w = request["weather"]
-    grib.require(grib.requested_model(w) in (None,"ICON-EU"), "ICON-EU model required")
-    grib.require(w["resolutionDegrees"] == RES, "ICON-EU output grid must be 0.0625 degrees")
+    grib.require_acquisition(grib.requested_model(w) in (None,"ICON-EU"), "unsupported_model")
+    grib.require_acquisition(w["resolutionDegrees"] == RES, "unsupported_grid")
     box = tuple(float(w["bounds"][k]) for k in ("west","south","east","north"))
     west,south,east,north = box
     # Coordinate extrema are only a rough rejection gate, not true coverage.
     w0,s0,e0,n0 = COVERAGE_BOUNDS
-    grib.require(w0 <= west < east <= e0 and s0 <= south < north <= n0
+    grib.require_acquisition(w0 <= west < east <= e0 and s0 <= south < north <= n0
                  and east-west >= RES and north-south >= RES
                  and all(v/RES == round(v/RES) for v in box),
-                 "ICON-EU requires aligned regional bounds within source coordinate extent")
+                 "unsupported_area")
     fields = tuple(sorted({field for param in w["parameters"] for field in grib.FIELDS[param]}))
-    grib.require(all(f in PARAMS for f in fields), "Unsupported ICON-EU fields")
-    grib.require(w["forecastHours"]//w["stepHours"]+1 <= MAX_TIMES, "ICON-EU time-step limit exceeded")
+    grib.require_acquisition(all(f in PARAMS for f in fields), "unsupported_parameters")
+    grib.require_acquisition(w["forecastHours"]//w["stepHours"]+1 <= MAX_TIMES, "unsupported_times")
+    grib.require_acquisition((w["forecastHours"]//w["stepHours"]+1)*len(fields)+2 <= MAX_FETCHES, "unsupported_times")
     start = now.replace(minute=0,second=0,microsecond=0)
     if start < now:
         start += timedelta(hours=1)
@@ -86,7 +91,7 @@ class IconSource:
         self.fetches = MAX_FETCHES
 
     def capabilities(self):
-        return [{"model":"ICON-EU","sourceId":SOURCE,"parameters":["wind","pressure"],
+        return [{"model":"ICON-EU","sourceId":SOURCE,"parameters":list(PARAMETERS),
                  "resolutionDegrees":RES,"maxTimes":MAX_TIMES,
                  "maxForecastHour":MAX_LEAD,"hourlyThrough":MAX_LEAD,
                  "maxGridValues":backend.MAX_GRID_VALUES,
@@ -117,9 +122,9 @@ class IconSource:
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 raise acquisition.SourceUnavailable("DWD run or forecast step unavailable") from error
-            raise ValueError(f"DWD request failed: HTTP {error.code}") from error
+            raise grib.AcquisitionRejected("source_unavailable") from error
         except urllib.error.URLError as error:
-            raise ValueError("DWD connection failed") from error
+            raise grib.AcquisitionRejected("source_unavailable") from error
         grib.require(backend.count_frames(raw)==1,"Expected one DWD GRIB2 message")
         return raw
 
@@ -155,6 +160,17 @@ class IconSource:
                     grib.require(tuple(ec.codes_get(g,k) for k in ("shortName","typeOfLevel","level"))==field,
                                  "ICON-EU field mismatch")
                     check_times(ec,g,plan.run,valid)
+                    if field in grib.STATISTICS:
+                        grib.require(grib.matches_statistics(field, *(ec.codes_get(g,k) for k in
+                            ("paramId","stepType","startStep","endStep","stepUnits")))
+                            and grib.matches_units(field,ec.codes_get(g,"units")),
+                            "ICON-EU source field statistics differ")
+                    if field[0]=="CAPE_ML":
+                        grib.require(ec.codes_get(g,"centre")=="edzw" and
+                            tuple(ec.codes_get(g,k) for k in ("discipline","parameterCategory","parameterNumber"))==(0,7,6)
+                            and ec.codes_get(g,"typeOfFirstFixedSurface",str)=="ML"
+                            and ec.codes_get(g,"typeOfSecondFixedSurface",str)=="255",
+                            "ICON-EU mean-layer CAPE identity differs")
                     # DWD U_10M/V_10M are zonal/meridional winds. The
                     # unstructured template need not define this flag; reject
                     # an explicitly grid-relative vector rather than rotating it.
@@ -164,7 +180,7 @@ class IconSource:
                     picked = values(ec,np,g)[ix]
                     encode(ec,np,g,plan,ni,nj,picked)
                     raw = ec.codes_get_message(g)
-                    grib.require(output.tell()+len(raw)<=max_bytes,"ICON-EU output exceeds requested byte budget")
+                    grib.require_acquisition(output.tell()+len(raw)<=max_bytes,"file_limit")
                     output.write(raw)
                 finally:
                     ec.codes_release(g)
@@ -215,7 +231,7 @@ def mapping(lat,lon,bounds,res):
     x,y = np.meshgrid(np.linspace(west,east,ni),np.linspace(south,north,nj))
     chord,ix = cKDTree(xyz(lat,lon)).query(xyz(y.ravel(),x.ravel()),k=1)
     distance = float(np.max(6371*2*np.arcsin(np.minimum(1,chord/2))))
-    grib.require(distance<=MAX_DISTANCE_KM,"No ICON-EU source cell within 10 km; refusing extrapolation")
+    grib.require_acquisition(distance<=MAX_DISTANCE_KM,"unsupported_area")
     return ix,distance,ni,nj
 
 
@@ -256,11 +272,19 @@ class SystemIconBackend(acquisition.AcquisitionBackend):
                 input=json.dumps(request),text=True,capture_output=True,timeout=WORKER_TIMEOUT,check=False)
         except subprocess.TimeoutExpired as exc:
             output.unlink(missing_ok=True)
-            raise ValueError("ICON-EU acquisition timed out") from exc
+            raise grib.AcquisitionRejected("source_unavailable") from exc
         if result.returncode != 0:
             output.unlink(missing_ok=True)
             # Do not echo arbitrary subprocess or upstream content to LXMF.
             if result.returncode == 2:
+                try:
+                    code=json.loads(result.stdout).get("code")
+                    if code in grib.REJECTION_MESSAGES:
+                        raise grib.AcquisitionRejected(code)
+                except grib.AcquisitionRejected:
+                    raise
+                except (ValueError,AttributeError,TypeError):
+                    pass
                 raise ValueError("ICON-EU acquisition unavailable")
             raise RuntimeError("ICON-EU acquisition worker failed")
         try:
@@ -282,7 +306,11 @@ def worker(argv):
         raw = sys.stdin.read(backend.MAX_REQUEST_BYTES+1)
         request = backend.parse_request(raw,grib.MAX_RESPONSE_BYTES)
         result = acquisition.AcquisitionBackend(IconSource(),acquisition.SubsetCache(args.cache)).fulfil(request,args.output)
+    except grib.AcquisitionRejected as error:
+        print(json.dumps({"code":error.code}))
+        return 2
     except ValueError:
+        print(json.dumps({"code":"forecast_unavailable"}))
         return 2
     print(json.dumps(result))
     return 0
@@ -295,7 +323,7 @@ def main():
     parser.add_argument("--bounds",nargs=4,required=True,type=float,metavar=("W","S","E","N"))
     parser.add_argument("--hours",type=int,default=1)
     parser.add_argument("--step",type=int,default=1)
-    parser.add_argument("--parameters",nargs="+",choices=("wind","pressure"),default=["wind","pressure"])
+    parser.add_argument("--parameters",nargs="+",choices=PARAMETERS,default=["wind","pressure"])
     parser.add_argument("--max-bytes",type=int,default=65536)
     args = parser.parse_args()
     sidecar = args.output.with_suffix(".json")

@@ -15,8 +15,10 @@ test('model filters do not combine or replace different forecasts',()=>{
 });
 test('human-readable parameters preserve unknown fields and distinguish partial wind',()=>{
     const u=['10u','heightAboveGround',10],v=['10v','heightAboveGround',10];
-    assert.deepEqual(lib.parameterLabels([u,v,['prmsl','meanSea',0],['cape','surface',0]]),
-        ['Wind (10 m)','Mean sea-level pressure','cape surface 0']);
+    assert.deepEqual(lib.parameterLabels([u,v,['prmsl','meanSea',0],['sst','surface',0]]),
+        ['Wind (10 m)','Mean sea-level pressure','sst surface 0']);
+    assert.deepEqual(lib.parameterLabels([['cape','surface',0],['CAPE_ML','unknown',0]]),
+        ['CAPE (surface-based)','CAPE (mean layer)']);
     assert.deepEqual(lib.parameterLabels([v]),['Northward wind (10 m)']);
 });
 test('external selection includes only explicitly selected and verified files across models',()=>{
@@ -33,4 +35,9 @@ test('publication selection uses only verified, operator-selected records',()=>{
     const verified=new Set([lib.entryKey(g),lib.entryKey(i)]);
     const chosen=new Set([lib.entryKey(i),lib.entryKey(a)]);
     assert.deepEqual(lib.selectedRecords(records,verified,chosen),[i]);
+});
+test('verified new fields retain real gust interval and air temperature labels',()=>{
+    const library=require('../../dashboard/static/js/maritime_forecast_library.js');
+    assert.deepEqual(library.parameterLabels([['max_i10fg','heightAboveGround',10],['2t','heightAboveGround',2],['unknown','surface',0]]),
+        ['Wind gust (10 m, preceding 1 h maximum)','Air temperature (2 m)','unknown surface 0']);
 });

@@ -48,6 +48,16 @@ impl Record {
         let str_field = |key: &str, max: usize| m[key].as_str().is_some_and(|s| !s.is_empty() && s.len() <= max);
         let bounds = m["bounds"].as_array();
         let times = m["forecast_times"].as_array();
+        let valid_resolution = |v: &Value| v.as_f64().is_some_and(|n| n >= 0.001 && n <= 180.0);
+        let rectangular = m["model"].as_str().is_some_and(|name| name.eq_ignore_ascii_case("EWAM"));
+        let valid_grid = if rectangular {
+            m.get("resolutionDegrees").is_none()
+                && m["gridResolutionDegrees"].as_object().is_some_and(|g| g.len() == 2
+                    && g.get("longitude").is_some_and(valid_resolution)
+                    && g.get("latitude").is_some_and(valid_resolution))
+        } else {
+            m.get("gridResolutionDegrees").is_none() && m["resolutionDegrees"].as_f64().is_some_and(|n| n > 0.0 && n <= 180.0)
+        };
         if self.schema != 1 || !super::maritime_export::valid_name(&self.filename)
             || !is_hex(&self.provider, 32)
             || m["type"] != "maritime.weather.response" || m["version"].as_u64() != Some(1)
@@ -57,7 +67,7 @@ impl Record {
             || !str_field("source_id", 256) || !str_field("model", 80) || !str_field("run", 64)
             || !m["size"].as_u64().is_some_and(|n| n > 0 && n <= super::maritime_export::MAX_BYTES)
             || !m["message_count"].as_u64().is_some_and(|n| n > 0 && n <= m["size"].as_u64().unwrap_or(0) / 20)
-            || !m["resolutionDegrees"].as_f64().is_some_and(|n| n > 0.0 && n <= 180.0)
+            || !valid_grid
             || !bounds.is_some_and(|b| {
                 if b.len() != 4 { return false; }
                 let (Some(w),Some(s),Some(e),Some(n)) = (b[0].as_f64(),b[1].as_f64(),b[2].as_f64(),b[3].as_f64()) else { return false; };
@@ -254,6 +264,16 @@ mod tests {
             "resolutionDegrees":0.25,"fields":[["10u","heightAboveGround",10]],
             "size":20,"sha256":sha.clone(),"message_count":1
         })).unwrap();
+        let mut rectangular = r.clone();
+        rectangular.manifest["model"] = json!("EWAM");
+        rectangular.manifest.as_object_mut().unwrap().remove("resolutionDegrees");
+        rectangular.manifest["gridResolutionDegrees"] = json!({"longitude":0.1,"latitude":0.05});
+        assert!(rectangular.validate().is_ok());
+        rectangular.manifest["resolutionDegrees"] = json!(0.1);
+        assert!(rectangular.validate().is_err());
+        rectangular.manifest.as_object_mut().unwrap().remove("resolutionDegrees");
+        rectangular.manifest["gridResolutionDegrees"]["latitude"] = json!(0);
+        assert!(rectangular.validate().is_err());
         let file = dir.path().join(&r.filename);
         fs::write(&file,frame).unwrap();
         assert_eq!(scan(dir.path()).unwrap().unregistered_files,1);

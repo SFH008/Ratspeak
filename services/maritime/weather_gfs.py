@@ -24,6 +24,17 @@ URL = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl"
 SOURCE = "NOAA:NCEP:GFS-0.25"
 MAX_TIMES = 25
 MAX_FETCHES = MAX_TIMES + 4
+# Independent level groups avoid NOMADS variable/level cross-products.
+PARAMETERS = ("wind","pressure","gust_instant","air_temperature_2m","cape_surface")
+GROUPS = (
+    (("10u","heightAboveGround",10),("10v","heightAboveGround",10),("prmsl","meanSea",0)),
+    (("gust","surface",0),("cape","surface",0)),
+    (("2t","heightAboveGround",2),),
+)
+
+def field_groups(fields):
+    return [tuple(f for f in group if f in fields) for group in GROUPS
+            if any(f in fields for f in group)]
 MIN_PAUSE = 10.0
 
 
@@ -34,20 +45,21 @@ def ceil_hour(now):
 
 def plans(request, now):
     w = request["weather"]
-    grib.require(grib.requested_model(w) in (None, "GFS"), "GFS model required")
-    grib.require(w["resolutionDegrees"] == 0.25, "GFS native grid is 0.25 degrees")
+    grib.require_acquisition(grib.requested_model(w) in (None, "GFS"), "unsupported_model")
+    grib.require_acquisition(w["resolutionDegrees"] == 0.25, "unsupported_grid")
     box = tuple(float(w["bounds"][k]) for k in ("west", "south", "east", "north"))
     west, south, east, north = box
     # The common decoder currently handles non-wrapping regions only.
-    grib.require(-180 <= west < east < 180 and -90 <= south < north <= 90
+    grib.require_acquisition(-180 <= west < east < 180 and -90 <= south < north <= 90
                  and east - west >= .25 and north - south >= .25
                  and east - west < 180
                  and all(v * 4 == round(v * 4) for v in box),
-                 "GFS requires exact 0.25-degree aligned regional bounds (no wrapping)")
-    grib.require(set(w["parameters"]) <= {"wind", "pressure"}, "Unsupported GFS fields")
+                 "unsupported_area")
+    grib.require_acquisition(set(w["parameters"]) <= set(PARAMETERS), "unsupported_parameters")
     count = w["forecastHours"] // w["stepHours"] + 1
-    grib.require(count <= MAX_TIMES, "GFS acquisition time-step limit exceeded")
+    grib.require_acquisition(count <= MAX_TIMES, "unsupported_times")
     fields = tuple(sorted({field for param in w["parameters"] for field in grib.FIELDS[param]}))
+    grib.require_acquisition(count * len(field_groups(fields)) <= MAX_TIMES, "unsupported_times")
     start = ceil_hour(now)
     # Requests with regular 3h-multiple intervals use the next UTC 3h valid
     # time so the same requested interval remains possible beyond f120.
@@ -69,14 +81,22 @@ def plans(request, now):
             yield acquisition.Plan(SOURCE, "GFS", run, times, box, fields, .25)
 
 
-def filter_url(plan, valid):
+def filter_url(plan, valid, fields=None):
+    fields = plan.fields if fields is None else fields
+    grib.require(len(field_groups(fields)) == 1, "GFS query requires one compatible field group")
     h = int((valid-plan.run).total_seconds() // 3600)
     west, south, east, north = plan.bounds
     variables = {}
-    if ("10u", "heightAboveGround", 10) in plan.fields:
+    if ("10u", "heightAboveGround", 10) in fields:
         variables.update(var_UGRD="on", var_VGRD="on", lev_10_m_above_ground="on")
-    if ("prmsl", "meanSea", 0) in plan.fields:
+    if ("prmsl", "meanSea", 0) in fields:
         variables.update(var_PRMSL="on", lev_mean_sea_level="on")
+    if ("gust","surface",0) in fields:
+        variables.update(var_GUST="on",lev_surface="on")
+    if ("cape","surface",0) in fields:
+        variables.update(var_CAPE="on",lev_surface="on")
+    if ("2t","heightAboveGround",2) in fields:
+        variables.update(var_TMP="on",lev_2_m_above_ground="on")
     query = {"file": f"gfs.t{plan.run:%H}z.pgrb2.0p25.f{h:03d}", **variables,
              "subregion": "", "leftlon": west, "rightlon": east,
              "toplat": north, "bottomlat": south,
@@ -98,7 +118,7 @@ class GfsSource:
 
     def capabilities(self):
         # Static source constraints, not evidence that a specific run exists.
-        return [{"model":"GFS","sourceId":SOURCE,"parameters":["wind","pressure"],
+        return [{"model":"GFS","sourceId":SOURCE,"parameters":list(PARAMETERS),
                  "resolutionDegrees":.25,"maxTimes":MAX_TIMES,
                  "maxForecastHour":384,"hourlyThrough":120,
                  "maxGridValues":backend.MAX_GRID_VALUES,
@@ -118,18 +138,18 @@ class GfsSource:
             with self.opener.open(req, timeout=30) as reply:
                 length = reply.headers.get("Content-Length")
                 if length is not None:
-                    grib.require(0 < int(length) <= budget, "GFS subset exceeds byte budget")
+                    grib.require_acquisition(0 < int(length) <= budget, "file_limit")
                 raw = reply.read(budget + 1)
-                grib.require(0 < len(raw) <= budget, "GFS subset exceeds byte budget")
+                grib.require_acquisition(0 < len(raw) <= budget, "file_limit")
                 if length is not None:
                     grib.require(len(raw) == int(length), "Incomplete GFS response")
                 return raw
         except urllib.error.HTTPError as error:
             if error.code == 404:
                 raise acquisition.SourceUnavailable("GFS cycle or forecast step unavailable") from error
-            raise ValueError(f"NOMADS request failed: HTTP {error.code}") from error
+            raise grib.AcquisitionRejected("source_unavailable") from error
         except urllib.error.URLError as error:
-            raise ValueError("NOMADS connection failed") from error
+            raise grib.AcquisitionRejected("source_unavailable") from error
         finally:
             self.last_fetch = self.clock()
 
@@ -140,11 +160,14 @@ class GfsSource:
         remaining = max_bytes
         order = (plan.times[-1],) + plan.times[:-1]
         for valid in order:
-            grib.require(remaining >= 20 * len(plan.fields), "GFS byte budget exhausted")
-            raw = self.fetch(filter_url(plan, valid), remaining)
-            grib.require(backend.count_frames(raw) == len(plan.fields), "GFS field count differs")
-            parts[valid] = raw
-            remaining -= len(raw)
+            chunks = []
+            for fields in field_groups(plan.fields):
+                grib.require_acquisition(remaining >= 20 * len(fields), "file_limit")
+                raw = self.fetch(filter_url(plan, valid, fields), remaining)
+                grib.require(backend.count_frames(raw) == len(fields), "GFS field count differs")
+                chunks.append(raw)
+                remaining -= len(raw)
+            parts[valid] = b"".join(chunks)
         return b"".join(parts[t] for t in plan.times)
 
 
@@ -155,7 +178,7 @@ def main():
     parser.add_argument("--bounds", nargs=4, type=float, required=True, metavar=("W","S","E","N"))
     parser.add_argument("--hours", type=int, default=1)
     parser.add_argument("--step", type=int, default=1)
-    parser.add_argument("--parameters", nargs="+", choices=("wind","pressure"), default=["wind","pressure"])
+    parser.add_argument("--parameters", nargs="+", choices=PARAMETERS, default=["wind","pressure"])
     parser.add_argument("--max-bytes", type=int, default=65536)
     args = parser.parse_args()
     sidecar = args.output.with_suffix(".json")

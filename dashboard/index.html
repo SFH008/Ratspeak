@@ -13,7 +13,7 @@
     <title>Ratspeak - Dashboard</title>
     <link rel="stylesheet" href="/static/fonts/fonts.css?v=ui-20260924-4">
     <link rel="stylesheet" href="/static/style.css?v=ui-20260924-4">
-    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-12c2">
+    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-13c-02c">
 </head>
 <body class="host-gated">
 
@@ -169,6 +169,10 @@
                     <section class="mw-card" aria-labelledby="mw-request-title">
                         <h2 id="mw-request-title">New forecast request</h2>
                         <form id="mw-form">
+                            <div class="mf-selected-provider" id="mf-selected-provider" role="status" aria-live="polite">
+                                <strong id="mf-provider-name">No provider selected</strong>
+                                <span id="mf-provider-address" class="mp-identity"></span>
+                            </div>
                             <label class="mw-label">Weather provider (LXMF address)
                                 <input id="mw-provider" required maxlength="32" pattern="[0-9a-fA-F]{32}" placeholder="32-character destination hash" spellcheck="false" autocomplete="off">
                             </label>
@@ -176,10 +180,14 @@
                                 <select id="mw-model">
                                     <option value="AUTO">Auto — compatible available model</option>
                                     <option value="GFS">GFS</option>
+                                    <option value="GFS-WAVE">GFS-Wave (ocean waves)</option>
+                                    <option value="GWAM">GWAM (global ocean waves)</option>
+                                    <option value="EWAM">EWAM (European ocean waves)</option>
                                     <option value="ICON">ICON (global)</option>
                                     <option value="ICON-EU">ICON-EU</option>
                                     <option value="ICON-D2">ICON-D2</option>
                                     <option value="AROME">AROME</option>
+                                    <option value="ARPEGE">ARPEGE</option>
                                     <option value="IFS">ECMWF IFS</option>
                                 </select>
                             </label>
@@ -215,14 +223,23 @@
                                 </div>
                             </fieldset>
                             <fieldset><legend>Weather parameters</legend>
-                                <div class="mw-checks"><label><input id="mw-wind" type="checkbox" checked> Wind (10 m)</label><label><input id="mw-pressure" type="checkbox" checked> Mean sea-level pressure</label></div>
+                                <div class="mw-checks" id="mw-parameters"></div>
                             </fieldset>
                             <div class="mw-grid">
                                 <label class="mw-label">Forecast horizon (h)<input id="mw-hours" type="number" min="1" max="384" step="1" value="1" required></label>
                                 <label class="mw-label">Forecast interval (h)<input id="mw-step" type="number" min="1" max="384" step="1" value="1" required></label>
-                                <label class="mw-label">Grid resolution (°)<input id="mw-resolution" type="number" min="0.001" max="180" step="any" value="0.025" required></label>
+                                <label class="mw-label" id="mf-grid-choice-label" hidden>Reported grid resolution (°)
+                                    <select id="mf-grid-choice"><option value="">Choose reported grid…</option></select>
+                                </label>
+                                <label class="mw-label" id="mw-scalar-grid">Grid resolution (°)<input id="mw-resolution" type="number" min="0.001" max="180" step="any" value="0.025" required></label>
+                                <label class="mw-label" id="mw-lon-grid" hidden>Longitude resolution (°)<input id="mw-resolution-lon" type="number" min="0.001" max="180" step="any" value="0.1"></label>
+                                <label class="mw-label" id="mw-lat-grid" hidden>Latitude resolution (°)<input id="mw-resolution-lat" type="number" min="0.001" max="180" step="any" value="0.05"></label>
                                 <label class="mw-label">Maximum file (KiB)<input id="mw-budget" type="number" min="1" max="16384" step="1" value="64" required></label>
                             </div>
+                            <section class="mf-settings" id="mf-align" hidden aria-label="Align forecast area to grid">
+                                <p id="mf-align-preview" class="mw-note" role="status"></p>
+                                <button type="button" class="ui-btn" id="mf-align-apply" disabled>Use aligned area</button>
+                            </section>
                             <p class="mw-note">Choose different models in separate requests to compare forecasts. Model, area, grid and interval must be available; no automatic substitution.</p>
                             <div class="mf-advice">
                                 <p class="mw-note" id="mf-advice" role="status" aria-live="polite"></p>
@@ -609,15 +626,16 @@
 <script src="/static/js/markdown.js?v=ui-20260924-4"></script>
 <script src="/static/js/bubble_fit.js?v=ui-20260924-4"></script>
 <script src="/static/js/lxmf.js?v=ui-20260924-4"></script>
-<script src="/static/js/maritime.js?v=ws3-09-models"></script>
+<script src="/static/js/maritime.js?v=ws3-13c-02c"></script>
 <script src="/static/js/maritime_lxmf.js?v=ws3-09-models"></script>
-<script src="/static/js/maritime_weather_ui.js?v=ws3-12a"></script>
-<script src="/static/js/maritime_forecast_library.js?v=ws3-12c2b"></script>
-<script src="/static/js/maritime_services.js?v=ws3-13a04"></script>
-<script src="/static/js/maritime_provider_ui.js?v=ws3-13a04"></script>
+<script src="/static/js/maritime_parameters.js?v=ws3-13c-02c"></script>
+<script src="/static/js/maritime_weather_ui.js?v=ws3-13c-02c"></script>
+<script src="/static/js/maritime_forecast_library.js?v=ws3-13c-02c"></script>
+<script src="/static/js/maritime_services.js?v=ws3-13c-02c"></script>
+<script src="/static/js/maritime_provider_ui.js?v=ws3-13c-02c"></script>
 <script src="/static/js/maritime_map_land.js?v=ws3-11a"></script>
 <script src="/static/js/maritime_weather_map.js?v=ws3-11a"></script>
-<script src="/static/js/maritime_forecast_config.js?v=ws3-13a04"></script>
+<script src="/static/js/maritime_forecast_config.js?v=ws3-13c-02c"></script>
 <script src="/static/js/delivery_details.js?v=ui-20260924-4"></script>
 <script src="/static/js/contacts.js?v=ui-20260924-4"></script>
 <script src="/static/js/conversation_threads.js?v=ui-20260924-4"></script>

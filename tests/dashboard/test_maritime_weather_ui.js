@@ -168,3 +168,26 @@ test('desktop export invokes the local command with the correlated file and mani
     await assert.rejects(ui.exportDesktop({invoke:async()=>''},reply,PROVIDER),/confirm a file path/);
     await assert.rejects(ui.exportDesktop({invoke:async()=>{throw Error('already exists');}},reply,PROVIDER),/already exists/);
 });
+test('new bounded provider error codes are accepted without trusting arbitrary message text',()=>{
+    for(const code of ['model_required','unsupported_model','unsupported_grid','unsupported_area','unsupported_parameters',
+        'unsupported_times','file_limit','source_unavailable','validation_failed']){
+        const m={type:'maritime.weather.error',version:1,request_id:ID,code,message:'untrusted text'};
+        const result=collect(req,response(m,{attachments:[]}));
+        assert.deepEqual(result.records[0].errors,[code]);
+        assert.equal(result.records[0].replies.length,0);
+    }
+});
+test('EWAM request correlation requires exclusive exact two-axis grid metadata',()=>{
+    const {resolutionDegrees,...base}=weather;
+    const ew={...base,model:'EWAM',gridResolutionDegrees:{longitude:.1,latitude:.05},
+        parameters:['wave_height_significant'],bounds:{west:-10,south:38,east:-8,north:39}};
+    const r={...req,content:JSON.stringify({type:'maritime.weather.request',version:1,request_id:ID,weather:ew})};
+    const m={...manifest,model:'EWAM',gridResolutionDegrees:ew.gridResolutionDegrees,
+        fields:[['swh','meanSea',0]],bounds:[-10,38,-8,39],message_count:2};
+    delete m.resolutionDegrees;
+    assert.equal(collect(r,response(m)).records[0].replies.length,1);
+    assert.equal(collect(r,response({...m,resolutionDegrees:.1})).rejected,1);
+    assert.equal(collect(r,response({...m,gridResolutionDegrees:{longitude:.05,latitude:.1}})).rejected,1);
+    assert.throws(()=>ui.normalize({...ew,resolutionDegrees:.1}));
+    assert.throws(()=>ui.normalize({...base,model:'EWAM',resolutionDegrees:.1}));
+});

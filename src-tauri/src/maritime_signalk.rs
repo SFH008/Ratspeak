@@ -319,6 +319,9 @@ pub(crate) async fn publish_maritime_forecast(app: AppHandle, filename: String, 
     let dir = maritime_library::directory(&app)?;
     let (record,bytes) = tauri::async_runtime::spawn_blocking(move || maritime_library::load_verified(&dir,&filename,&sha256))
         .await.map_err(|_| err("Local forecast verification task failed"))??;
+    if record.manifest.get("gridResolutionDegrees").is_some() {
+        return Err(err("Signal K publication does not yet support two-axis grids; export the GRIB2 file instead"));
+    }
     publish(&api,record,bytes).await
 }
 

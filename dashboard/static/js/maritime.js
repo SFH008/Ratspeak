@@ -35,6 +35,36 @@
         return model === 'AUTO' ? undefined : model;
     }
 
+    function gridDefinition(value) {
+        if (!value) return null;
+        const scalar=Object.hasOwn(value,'resolutionDegrees'),axes=Object.hasOwn(value,'gridResolutionDegrees');
+        const rectangular=typeof value.model==='string'&&value.model.trim().toUpperCase()==='EWAM';
+        if(scalar===axes||axes!==rectangular)return null;
+        const valid=n=>Number.isFinite(n)&&n>=.001&&n<=180;
+        if(scalar)return valid(value.resolutionDegrees)?{resolutionDegrees:value.resolutionDegrees}:null;
+        const g=value.gridResolutionDegrees;
+        if(!g||typeof g!=='object'||Array.isArray(g)||Object.keys(g).length!==2||
+            !Object.hasOwn(g,'longitude')||!Object.hasOwn(g,'latitude')||!valid(g.longitude)||!valid(g.latitude))return null;
+        return {gridResolutionDegrees:{longitude:g.longitude,latitude:g.latitude}};
+    }
+    function gridAxes(value){
+        const g=gridDefinition(value);
+        return !g?null:g.gridResolutionDegrees?[g.gridResolutionDegrees.longitude,g.gridResolutionDegrees.latitude]:
+            [g.resolutionDegrees,g.resolutionDegrees];
+    }
+    function gridLabel(value){
+        const g=gridDefinition(value);
+        return !g?'Grid not confirmed':g.gridResolutionDegrees?
+            g.gridResolutionDegrees.longitude+'° lon × '+g.gridResolutionDegrees.latitude+'° lat':g.resolutionDegrees+'°';
+    }
+    function sameGrid(a,b){
+        const x=gridDefinition(a),y=gridDefinition(b);
+        return !!x&&!!y&&JSON.stringify(x)===JSON.stringify(y);
+    }
+    function formGrid(model,scalar,longitude,latitude){
+        return model==='EWAM'?{gridResolutionDegrees:{longitude,latitude}}:{resolutionDegrees:scalar};
+    }
+
     // Local request model; deliberately independent of provider and bearer.
     function normalizeWeatherRequest(request) {
         if (!request || !request.bounds) throw new TypeError('Weather bounds required');
@@ -58,8 +88,8 @@
             request.stepHours > request.forecastHours) {
             throw new TypeError('Invalid forecast period or step');
         }
-        if (!Number.isFinite(request.resolutionDegrees) || request.resolutionDegrees <= 0 ||
-            request.resolutionDegrees > 180) {
+        const grid=gridDefinition(request);
+        if (!grid) {
             throw new TypeError('Invalid grid resolution');
         }
         if (!Number.isSafeInteger(request.maxBytes) || request.maxBytes <= 0) {
@@ -72,7 +102,7 @@
             parameters: [...new Set(request.parameters.map(p => p.trim()))],
             forecastHours: request.forecastHours,
             stepHours: request.stepHours,
-            resolutionDegrees: request.resolutionDegrees,
+            ...grid,
             maxBytes: request.maxBytes,
             format: 'grib2',
         };
@@ -101,5 +131,5 @@
         });
     }
 
-    return Object.freeze({ createClient, normalizeWeatherRequest });
+    return Object.freeze({ createClient, normalizeWeatherRequest, gridDefinition, gridAxes, gridLabel, sameGrid, formGrid });
 });

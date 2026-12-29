@@ -40,7 +40,7 @@ def parse_request(raw, max_bytes):
                  and set(obj) == {"type","version","request_id","weather"}, "Unsupported request envelope")
     w = obj.get("weather")
     grib.require(isinstance(w, dict) and w.get("format") == "grib2"
-                 and set(w) - {"model"} == {"bounds","parameters","forecastHours","stepHours","resolutionDegrees","maxBytes","format"}, "GRIB2 required")
+                 and set(w) - {"model","resolutionDegrees","gridResolutionDegrees"} == {"bounds","parameters","forecastHours","stepHours","maxBytes","format"}, "GRIB2 required")
     grib.requested_model(w)
     b = w.get("bounds")
     grib.require(isinstance(b, dict) and set(b) == {"west","south","east","north"}, "Missing bounds")
@@ -57,10 +57,9 @@ def parse_request(raw, max_bytes):
                  and h % step == 0, "Invalid duration or step")
     grib.require(type(size) is int and 0 < size <= min(max_bytes, grib.MAX_RESPONSE_BYTES),
                  "Requested budget exceeds provider limit")
-    res = w.get("resolutionDegrees")
-    grib.require(grib.finite_number(res) and 0.001 <= res <= 180, "Invalid resolution")
+    dx,dy = grib.grid_axes(w)
     count = sum(len(grib.FIELDS[p]) for p in params)
-    values = ((east-west)/res+1) * ((north-south)/res+1) * (h//step+1) * count
+    values = ((east-west)/dx+1) * ((north-south)/dy+1) * (h//step+1) * count
     grib.require(values <= MAX_GRID_VALUES, "Requested grid exceeds provider resource limit")
     return obj
 
@@ -75,9 +74,10 @@ def plan_for_manifest(request, manifest, now):
                  and not manifest.get("fixture_only"), "Invalid response envelope")
     grib.require(grib.model_matches(w, manifest.get("model")), "Response model differs from request")
     box = [w["bounds"][k] for k in ("west", "south", "east", "north")]
-    fields = sorted({f for p in w["parameters"] for f in grib.FIELDS[p]})
+    model_fields = grib.fields_for_model(manifest.get("model"))
+    fields = sorted({f for p in w["parameters"] for f in model_fields[p]})
     grib.require(manifest.get("bounds") == box
-                 and manifest.get("resolutionDegrees") == w["resolutionDegrees"]
+                 and grib.grid_definition(manifest) == grib.grid_definition(w)
                  and manifest.get("fields") == [list(f) for f in fields],
                  "Response does not match area, grid or requested fields")
     times = [grib.utc(t) for t in manifest["forecast_times"]]
@@ -97,7 +97,7 @@ def plan_for_manifest(request, manifest, now):
                  and manifest["message_count"] == len(fields)*len(times),
                  "Invalid provenance, size or inventory")
     return {"fields":fields,"times":times,"box":box,"run":grib.iso(run),
-            "resolution":w["resolutionDegrees"]}
+            "resolution":w["resolutionDegrees"] if "resolutionDegrees" in w else grib.grid_axes(w)}
 
 
 def count_frames(raw):

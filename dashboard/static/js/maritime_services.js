@@ -1,8 +1,8 @@
 // Explicit catalogue lookup and capability requests; no automatic transmissions.
 (function(root,factory){
-    if (typeof module === 'object' && module.exports) module.exports=factory();
-    else root.RS.maritimeServices=factory();
-})(typeof window !== 'undefined' ? window : globalThis,function(){
+    if (typeof module === 'object' && module.exports) module.exports=factory(require('./maritime.js'));
+    else root.RS.maritimeServices=factory(root.RS.maritime);
+})(typeof window !== 'undefined' ? window : globalThis,function(maritime){
     'use strict';
     const PREFIX='MARITIME/1 ', LEGACY='OMCN Weather Development';
     const hash=x=>typeof x==='string' && /^[a-f0-9]{32}$/i.test(x);
@@ -44,7 +44,7 @@
         if(!(-180<=w&&w<e&&e<=180&&-90<=s&&s<n&&n<=90)) return false;
         const times=[d.run,d.from,d.to].map(stamp);
         if(!times.every(Number.isFinite)||times[0]>times[1]||times[1]>times[2]) return false;
-        return (d.resolutionDegrees===undefined||(Number.isFinite(d.resolutionDegrees)&&d.resolutionDegrees>0&&d.resolutionDegrees<=180))
+        return ((!Object.hasOwn(d,'resolutionDegrees')&&!Object.hasOwn(d,'gridResolutionDegrees'))||!!maritime.gridDefinition(d))
             &&(d.size===undefined||(Number.isSafeInteger(d.size)&&d.size>0))
             &&(d.parametersExact===undefined||typeof d.parametersExact==='boolean')
             &&(d.stepHours===undefined||(Number.isInteger(d.stepHours)&&d.stepHours>=1&&d.stepHours<=384&&
@@ -63,11 +63,13 @@
             Array.isArray(s.parameters)&&s.parameters.length>0&&s.parameters.length<=32&&
             new Set(s.parameters).size===s.parameters.length&&
             s.parameters.every(p=>typeof p==='string'&&p.length>0&&p.length<=64)&&
-            Number.isFinite(s.resolutionDegrees)&&s.resolutionDegrees>=.001&&s.resolutionDegrees<=180&&
+            !!maritime.gridDefinition(s)&&
             Number.isInteger(s.maxTimes)&&s.maxTimes>=2&&s.maxTimes<=385&&
             Number.isInteger(s.maxForecastHour)&&s.maxForecastHour>=1&&s.maxForecastHour<=384&&
-            Number.isInteger(s.hourlyThrough)&&s.hourlyThrough>=1&&s.hourlyThrough<=s.maxForecastHour&&
+            Number.isInteger(s.hourlyThrough)&&(s.hourlyThrough>=1||(s.hourlyThrough===0&&s.stepHoursMultiple>1))&&s.hourlyThrough<=s.maxForecastHour&&
             Number.isSafeInteger(s.maxGridValues)&&s.maxGridValues>0&&
+            (s.stepHoursMultiple===undefined||(Number.isInteger(s.stepHoursMultiple)&&s.stepHoursMultiple>=1&&s.stepHoursMultiple<=384))&&
+            (s.maxFieldTimes===undefined||(Number.isInteger(s.maxFieldTimes)&&s.maxFieldTimes>=1&&s.maxFieldTimes<=2000))&&
             s.coverage==='aligned_nonwrapping_regional'&&
             (s.coverageBounds===undefined||validCoverageBounds(s.coverageBounds))&&
             (s.gridProcessing===undefined||s.gridProcessing==='nearest-neighbour');
@@ -75,7 +77,8 @@
     function validWeather(s){
         if(!s||s.type!=='weather'||s.product!=='forecast.grib2'||!Number.isSafeInteger(s.maxBytes)||
             s.maxBytes<=0||!Array.isArray(s.datasets)||s.datasets.length>12||!s.datasets.every(validDataset))return false;
-        if(s.inventory==='on_demand')return s.datasets.length===0&&Array.isArray(s.sources)&&
+        if(s.inventory==='on_demand')return (s.requiresModel===undefined||typeof s.requiresModel==='boolean')&&
+            s.datasets.length===0&&Array.isArray(s.sources)&&
             s.sources.length>0&&s.sources.length<=12&&s.sources.every(validSource);
         return ['prepared_manifest','catalogue_summary'].includes(s.inventory);
     }
@@ -125,5 +128,5 @@
             }
         });
     }
-    return Object.freeze({candidates,createClient,latestCapabilities});
+    return Object.freeze({candidates,createClient,latestCapabilities,gridLabel:maritime.gridLabel});
 });

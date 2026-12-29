@@ -61,3 +61,39 @@ test('correlated on-demand capability accepts source limits without inventing da
     rows[1].content=JSON.stringify(bad);
     assert.equal(service.latestCapabilities(rows,a,b,now),null);
 });
+test('capability preserves validated explicit model requirement',()=>{
+    const source={model:'GFS',sourceId:'NOAA:NCEP:GFS-0.25',parameters:['wind','pressure'],
+        resolutionDegrees:.25,maxTimes:25,maxForecastHour:384,hourlyThrough:120,maxGridValues:2000000,
+        coverage:'aligned_nonwrapping_regional'};
+    const rows=[{direction:'outbound',source:a,destination:b,content:JSON.stringify({
+        type:'maritime.service.capabilities.request',version:1,request_id:c})},
+        {direction:'inbound',source:b,destination:a,content:JSON.stringify({
+            type:'maritime.service.capabilities.response',version:1,request_id:c,
+            observed_at:'2026-12-28T15:00:00Z',services:[{type:'weather',product:'forecast.grib2',
+                inventory:'on_demand',maxBytes:65536,datasets:[],sources:[source],requiresModel:true}]})}];
+    const now=Date.parse('2026-12-28T15:01:00Z');
+    assert.equal(service.latestCapabilities(rows,a,b,now).services[0].requiresModel,true);
+    const bad=JSON.parse(rows[1].content);bad.services[0].requiresModel='true';
+    rows[1].content=JSON.stringify(bad);
+    assert.equal(service.latestCapabilities(rows,a,b,now),null);
+});
+test('mixed-model capability reply preserves the EWAM two-axis geometry without a scalar alias',()=>{
+    const source={model:'EWAM',sourceId:'DWD:EWAM',parameters:['wave_height_significant'],
+        gridResolutionDegrees:{longitude:.1,latitude:.05},maxTimes:11,maxForecastHour:78,
+        hourlyThrough:78,stepHoursMultiple:1,maxFieldTimes:32,maxGridValues:2000000,
+        coverage:'aligned_nonwrapping_regional',coverageBounds:[-10.5,30,42,66]};
+    const gfs={...source,model:'GFS',sourceId:'NOAA:GFS',resolutionDegrees:.25,parameters:['wind']};
+    delete gfs.gridResolutionDegrees;
+    const rows=[{direction:'outbound',source:a,destination:b,content:JSON.stringify({
+        type:'maritime.service.capabilities.request',version:1,request_id:c})},
+        {direction:'inbound',source:b,destination:a,content:JSON.stringify({
+            type:'maritime.service.capabilities.response',version:1,request_id:c,
+            observed_at:'2026-12-29T15:00:00Z',services:[{type:'weather',product:'forecast.grib2',
+                inventory:'on_demand',maxBytes:65536,datasets:[],sources:[gfs,source],requiresModel:true}]})}];
+    const now=Date.parse('2026-12-29T15:01:00Z');
+    assert.deepEqual(service.latestCapabilities(rows,a,b,now).services[0].sources,[gfs,source]);
+    assert.equal(service.gridLabel(source),'0.1° lon × 0.05° lat');
+    const bad=JSON.parse(rows[1].content);bad.services[0].sources[1].resolutionDegrees=.1;
+    rows[1].content=JSON.stringify(bad);
+    assert.equal(service.latestCapabilities(rows,a,b,now),null);
+});

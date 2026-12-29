@@ -22,10 +22,10 @@ from urllib.request import (HTTPRedirectHandler, Request, build_opener)
 PREFIX = "/plugins/signalk-forecast-dataset-provider"
 # Retain the public helpers used by the CLI and existing regression tests.
 if __package__:
-    from .weather_grib import (FIELDS, MAX_RESPONSE_BYTES, CandidateUnsuitable,
+    from .weather_grib import (FIELDS, fields_for_model, MAX_RESPONSE_BYTES, CandidateUnsuitable,
         suitable, require, utc, iso, finite_number, hash_ok, validate_grib, model_matches, requested_model)
 else:
-    from weather_grib import (FIELDS, MAX_RESPONSE_BYTES, CandidateUnsuitable,
+    from weather_grib import (FIELDS, fields_for_model, MAX_RESPONSE_BYTES, CandidateUnsuitable,
         suitable, require, utc, iso, finite_number, hash_ok, validate_grib, model_matches, requested_model)
 
 MAX_CANDIDATES = 5
@@ -64,7 +64,9 @@ def prepare(dataset, request, now, start=None):
     params = w.get("parameters")
     require(isinstance(params, list) and params and all(
         isinstance(p, str) and p in FIELDS for p in params), "Unsupported weather parameter")
-    fields = sorted({f for p in params for f in FIELDS[p]})
+    model_fields = fields_for_model(dataset.get("model"))
+    fields = sorted({f for p in params for f in model_fields[p]})
+    require("gridResolutionDegrees" not in w, "Signal K export does not support two-axis grids")
     resolution = w.get("resolutionDegrees")
     require(finite_number(resolution) and 0 < resolution <= 180, "Invalid resolution")
     hours, step, budget = (w.get(k) for k in ("forecastHours", "stepHours", "maxBytes"))

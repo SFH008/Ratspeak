@@ -50,7 +50,7 @@ class CapabilitiesTests(unittest.TestCase):
                "filename":"sample.grib2","size":7,"sha256":"a"*64,"bounds":[-5,46,-4.5,46.5],
                "run":backend.grib.iso(now-timedelta(hours=1)),
                "forecast_times":[backend.grib.iso(now+timedelta(hours=i)) for i in (1,2,4)],
-               "fields":[["10u","heightAboveGround",10],["10v","heightAboveGround",10],["2t","heightAboveGround",2]],
+               "fields":[["10u","heightAboveGround",10],["10v","heightAboveGround",10],["sst","surface",0]],
                "resolutionDegrees":0.25}
             (root/"sample.json").write_text(json.dumps(m))
             row=cap.prepared_inventory(backend.LocalBackend(root),now,65536)[0]
@@ -87,3 +87,21 @@ class CapabilitiesTests(unittest.TestCase):
             self.assertEqual(source["gridProcessing"],"nearest-neighbour")
             self.assertEqual(source["coverageBounds"],list(icon.COVERAGE_BOUNDS))
             self.assertEqual(source["resolutionDegrees"],.0625)
+
+    def test_known_acquisition_rejection_returns_fixed_code_and_no_attachment(self):
+        from services.maritime import weather_gfs as gfs, weather_acquisition as acquisition
+        with TemporaryDirectory() as d:
+            root=Path(d)
+            worker=acquisition.AcquisitionBackend(gfs.GfsSource(),acquisition.SubsetCache(root/"cache"))
+            req={"type":"maritime.weather.request","version":1,"request_id":"f"*32,
+                 "weather":{"model":"GFS","bounds":{"west":-5,"south":46,"east":-4.5,"north":46.5},
+                            "parameters":["wind","pressure"],"forecastHours":1,"stepHours":1,
+                            "resolutionDegrees":.025,"maxBytes":65536,"format":"grib2"}}
+            ledger=provider.Ledger(root/"jobs.sqlite3")
+            send=Mock(return_value="delivered")
+            try:
+                self.assertEqual(provider.handle_job(ledger,worker,root,("a"*32,req["request_id"],json.dumps(req)),65536,send),"delivered")
+                self.assertEqual(send.call_args.args[1]["code"],"unsupported_grid")
+                self.assertIsNone(send.call_args.args[2])
+            finally:
+                ledger.close()

@@ -1,11 +1,11 @@
 // Desktop-only inventory of explicitly saved GRIB2 files; no service requests.
 (function(root,factory){
-    if(typeof module==='object'&&module.exports)module.exports=factory();
+    if(typeof module==='object'&&module.exports)module.exports=factory(require('./maritime_parameters.js'),require('./maritime.js'));
     else {
-        const api=factory();
+        const api=factory(root.RS.maritimeParameters,root.RS.maritime);
         api.mount(root.document,root.RS,typeof isTauriDesktop==='function'&&isTauriDesktop());
     }
-})(typeof window!=='undefined'?window:globalThis,function(){
+})(typeof window!=='undefined'?window:globalThis,function(parameters,maritime){
     'use strict';
     const states={listed:'File present · size matches (checksum not rechecked)',
         missing:'File missing',size_or_type_mismatch:'File size or type differs',unavailable:'File unavailable'};
@@ -24,10 +24,10 @@
         const u='10u heightAboveGround 10',v='10v heightAboveGround 10';
         const paired=raw.includes(u)&&raw.includes(v);
         const labels=[];
-        for(const f of raw){
+        for(const [index,f] of raw.entries()){
             let label=f;
             if(f===u||f===v)label=paired?'Wind (10 m)':f===u?'Eastward wind (10 m)':'Northward wind (10 m)';
-            if(f==='prmsl meanSea 0')label='Mean sea-level pressure';
+            label=parameters.fieldLabel(fields[index])||label;
             if(!labels.includes(label))labels.push(label);
         }
         return labels;
@@ -57,7 +57,11 @@
             const paths=selectedPaths(data,verified,chosen);
             copy.disabled=busy||!paths.length;
             const hasToken=!!skToken.value.trim(),hasFile=!!skTokenFile.value.trim();
-            skPublish.disabled=busy||!paths.length||!skServer.value.trim()||hasToken===hasFile;
+            const twoAxis=selectedRecords(data,verified,chosen).some(e=>e.record.manifest.gridResolutionDegrees);
+            const gridNotice='Signal K publication deferred for two-axis grids. GRIB2 file export remains available.';
+            if(twoAxis)skStatus.textContent=gridNotice;
+            else if(skStatus.textContent===gridNotice)skStatus.textContent='';
+            skPublish.disabled=busy||twoAxis||!paths.length||!skServer.value.trim()||hasToken===hasFile;
             skServer.disabled=busy;skToken.disabled=busy;skTokenFile.disabled=busy;
             selection.textContent=paths.length?paths.length+' verified file(s) selected':'No verified files selected';
         }
@@ -108,7 +112,7 @@
                 article.append(head,
                     element('p','Run: '+time(m.run),'mw-note'),
                     element('p','Valid: '+time(m.forecast_times[0])+' – '+time(m.forecast_times.at(-1)),'mw-note'),
-                    element('p','Area (W, S, E, N): '+m.bounds.join(', ')+' · '+m.resolutionDegrees+'°','mw-note'),
+                    element('p','Area (W, S, E, N): '+m.bounds.join(', ')+' · '+maritime.gridLabel(m),'mw-note'),
                     element('p',parameterLabels(m.fields).join(' · '),'mw-note'),
                     element('p',feedback.get(key)||states[e.file_status]||'File status unknown','mh-file-status'));
                 const detail=element('details',null,'mh-detail');
@@ -185,7 +189,7 @@
             const server=skServer.value.trim();
             const token=skToken.value.trim();
             const tokenFile=skTokenFile.value.trim()||null;
-            if(busy||!rows.length||!server||!!token===!!tokenFile)return;
+            if(busy||!rows.length||!server||!!token===!!tokenFile||rows.some(e=>e.record.manifest.gridResolutionDegrees))return;
             skToken.value='';confirmKey=null;setBusy(true);
             const receipts=[];
             try{

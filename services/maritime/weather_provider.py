@@ -30,6 +30,7 @@ ERRORS = {
     "invalid_request": "Request is invalid or exceeds this provider's limits.",
     "forecast_unavailable": "No compatible forecast could be supplied. Check model availability, coverage, dates, grid, parameters and size.",
     "provider_error": "Forecast processing failed. Contact the provider operator.",
+    **backend.grib.REJECTION_MESSAGES,
 }
 
 
@@ -142,6 +143,9 @@ def handle_job(ledger, data_backend, workdir, item, limit, send):
             # Validate at the common boundary, even if an adapter already checked.
             attachment = backend.verify_file(request,response,path,started)
             log(f"FORECAST VALIDATED {rid} {len(attachment)} bytes SHA256 {response['sha256']}")
+        except backend.grib.AcquisitionRejected as error:
+            response = error_response(rid,error.code)
+            log(f"FORECAST REJECTED {rid} ({error.code})")
         except (ValueError,KeyError,TypeError,AttributeError):
             response = error_response(rid,"forecast_unavailable")
             log(f"FORECAST UNAVAILABLE {rid}")
@@ -297,7 +301,13 @@ def main():
     sk.add_argument("--base",default="http://127.0.0.1:3000")
     sk.add_argument("--token-file",required=True,type=Path)
     modes.add_parser("gfs",help="On-demand NOAA GFS regional GRIB2 acquisition")
+    modes.add_parser("gfs-wave",help="On-demand NOAA GFS-Wave regional GRIB2 acquisition")
     modes.add_parser("icon-eu",help="On-demand DWD ICON-EU regional GRIB2 acquisition")
+    for model in ("arome", "arpege"):
+        mf = modes.add_parser(model, help="On-demand Météo-France native GRIB2 acquisition")
+        mf.add_argument("--api-key-file", required=True, type=Path)
+    multi = modes.add_parser("multi", help="Configured on-demand multi-model weather provider")
+    multi.add_argument("--config", required=True, type=Path)
     args = parser.parse_args()
     if args.service_name and (not args.service_name.strip() or len(args.service_name.encode("utf-8")) > 40
                              or not args.service_name.isprintable()):
@@ -323,8 +333,33 @@ def main():
         if args.state.stat().st_mode & 0o077:
             parser.error("Provider state directory must be private")
         cache = acquisition.SubsetCache(args.state/"acquisition-cache")
-        if args.backend == "gfs":
+        if args.backend == "multi":
+            if __package__:
+                from . import weather_multi as multi
+            else:
+                import weather_multi as multi
+            try:
+                data_backend = multi.configured_backend(args.config,args.state/"multi-cache")
+            except (ValueError,OSError):
+                parser.error("Invalid private multi-model configuration or API key file")
+        elif args.backend == "gfs":
             data_backend = acquisition.AcquisitionBackend(gfs.GfsSource(),cache)
+        elif args.backend == "gfs-wave":
+            if __package__:
+                from . import weather_wave_gfs as wave
+            else:
+                import weather_wave_gfs as wave
+            data_backend = acquisition.AcquisitionBackend(wave.GfsWaveSource(),cache)
+        elif args.backend in ("arome", "arpege"):
+            if __package__:
+                from . import weather_meteofrance as mf
+            else:
+                import weather_meteofrance as mf
+            try:
+                data_backend = acquisition.AcquisitionBackend(
+                    mf.MeteoFranceSource(args.backend.upper(), args.api_key_file), cache)
+            except ValueError:
+                parser.error("Readable owner-only Météo-France API key file required")
         else:
             if __package__:
                 from . import weather_icon as icon

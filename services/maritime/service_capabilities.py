@@ -5,9 +5,11 @@ import json
 if __package__:
     from . import weather_backend as backend
     from . import weather_acquisition as acquisition
+    from . import weather_multi as multi
 else:
     import weather_backend as backend
     import weather_acquisition as acquisition
+    import weather_multi as multi
 
 REQUEST = "maritime.service.capabilities.request"
 RESPONSE = "maritime.service.capabilities.response"
@@ -42,20 +44,20 @@ def prepared_inventory(source, now, limit):
             times = [backend.grib.utc(x) for x in m["forecast_times"]]
             run = backend.grib.utc(m["run"])
             fields = m["fields"]
-            params = [p for p, keys in backend.grib.FIELDS.items()
+            model_fields = backend.grib.fields_for_model(m["model"])
+            params = [p for p, keys in model_fields.items()
                       if all(list(k) in fields for k in keys)]
             if (m.get("type") != "maritime.weather.response" or m.get("version") != 1
                 or m.get("fixture_only") or not model_name(m["model"]) or not bbox(m["bounds"])
                 or not times or times != sorted(set(times)) or times[0] < now
                 or not now-timedelta(hours=24) <= run <= now or run > times[0]
-                or not params or not backend.grib.finite_number(m["resolutionDegrees"])
-                or m["resolutionDegrees"] <= 0 or f.is_symlink() or not f.is_file()
+                or not params or f.is_symlink() or not f.is_file()
                 or type(m["size"]) is not int or not 0 < m["size"] <= limit
                 or f.stat().st_size != m["size"] or not backend.grib.hash_ok(m["sha256"])):
                 continue
             # A range alone does not establish a regular forecast interval. Report
             # only what the prepared manifest actually contains.
-            expected = sorted({key for param in params for key in backend.grib.FIELDS[param]})
+            expected = sorted({key for param in params for key in model_fields[param]})
             exact = fields == [list(key) for key in expected]
             interval = (times[1]-times[0]).total_seconds() if len(times)>1 else 0
             regular = (interval > 0 and interval % 3600 == 0
@@ -64,7 +66,7 @@ def prepared_inventory(source, now, limit):
             rows.append({"model":m["model"],"bounds":m["bounds"],"run":backend.grib.iso(run),
                          "from":backend.grib.iso(times[0]),"to":backend.grib.iso(times[-1]),
                          "parameters":params,"parametersExact":exact,
-                         "resolutionDegrees":m["resolutionDegrees"],"size":m["size"],
+                         **backend.grib.grid_definition(m),"size":m["size"],
                          **({"stepHours":int(interval//3600)} if regular else {})})
         except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError):
             continue
@@ -98,6 +100,10 @@ def response(source, request, limit, now=None):
     elif isinstance(source, backend.SignalKBackend):
         inventory = "catalogue_summary"
         entries = catalogue_inventory(source,now)
+    elif isinstance(source, multi.MultiModelBackend):
+        inventory = "on_demand"
+        entries = []
+        extra.update(sources=source.capabilities(),requiresModel=True)
     elif isinstance(source, acquisition.AcquisitionBackend):
         inventory = "on_demand"
         entries = []

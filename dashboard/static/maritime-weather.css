@@ -18,6 +18,7 @@
 #mw-provider { font-family:var(--font-mono); }
 .mw-checks { display:grid; gap:8px; }
 .mw-checks label { display:flex; align-items:center; gap:8px; }
+.mw-checks label[hidden] { display:none; }
 .mw-checks input { accent-color:var(--accent); }
 .mw-note,.mw-status,.mw-empty { color:var(--text-muted); font-size:.88rem; line-height:1.45; margin:0; overflow-wrap:anywhere; }
 .mw-status { min-height:1.25em; }
@@ -86,3 +87,12 @@
 .ml-signalk { border:1px solid var(--border-control); border-radius:var(--radius-lg); padding:12px; margin:12px 0; min-width:0; }
 .ml-signalk summary { cursor:pointer; font-weight:600; }
 .ml-signalk-form { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding-top:12px; }
+
+/* Explicit provider and grid selection; no automatic change to request values. */
+.mf-selected-provider { display:grid; gap:3px; border:1px solid var(--border-control); border-left:3px solid var(--accent); border-radius:var(--radius-lg); padding:10px 12px; overflow-wrap:anywhere; }
+.mp-row[data-selected="true"] { border-color:var(--accent); }
+.mp-actions .ui-btn[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); }
+#mf-grid-choice-label[hidden],#mf-align[hidden] { display:none; }
+#mf-align .ui-btn { justify-self:start; }
+
+#mw-scalar-grid[hidden],#mw-lon-grid[hidden],#mw-lat-grid[hidden] { display:none; }

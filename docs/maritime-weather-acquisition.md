@@ -129,3 +129,225 @@ regular-grid remapping and approximate source coordinate extent, not definite
 availability or a complete coverage polygon. Existing GFS/local/Signal K
 providers do not use the scientific subprocess. This remains a sequential
 development service, not a production scheduler.
+
+### Request usability
+The selected provider's locally observed/saved name and exact address appear in
+the forecast form. Selecting a provider takes the operator to that form;
+provider names remain unverified labels. Reported grids are filtered by the
+explicit model (or shown together for Auto), and choosing one explicitly sets
+the numeric grid field; merely changing provider/model does not change it.
+Manual entry remains available for unknown capabilities. Known incompatible
+on-demand-only reported settings are blocked locally until corrected or
+capabilities refreshed; prepared/catalogue mismatch acknowledgement remains
+available because inventories can change. When an on-demand source reports
+its exact grid, a nonaligned area may be expanded outward to full grid cells.
+The original and proposed W/S/E/N bounds are shown before applying; no
+clipping, wrapping or automatic area change. Applying sends nothing, and
+existing map listeners display the applied coordinates. Source-extent and
+grid-size limits are checked before offering application.
+
+Known acquisition rejections now use fixed protocol codes (unsupported
+model/grid/area/parameters/times, file limit, upstream unavailable, validation
+failed). The client maps only allowlisted codes to local text and ignores
+arbitrary provider error text. Unknown failures retain generic categories.
+ICON worker returns fixed codes across its system-Python boundary; legacy
+provider processes keep their existing behavior until deliberately restarted.
+
+## Météo-France targeted WCS acquisition
+
+AROME (regional native 0.025°) and ARPEGE (global native 0.1°) share an
+independent API-key WCS adapter. Each provider instance chooses one source;
+a future configured multi-source provider can reuse the same adapter. The
+yacht never needs an API key, and capability discovery does not contact
+Météo-France. Keys are read from owner-only ordinary files (0600, no
+symlinks), never included in LXMF, catalogue URLs or logs. Keep each key
+outside the repository. No OAuth2 renewal is required for valid API keys.
+
+Both live catalogues and small native GRIB2 downloads were verified on
+NUC2 (28 December 2026): model run 12:00Z, 18:00Z/19:00Z forecasts,
+bounds [-5,46,-4.5,46.5] requested, wind components at 10 m and mean
+sea-level pressure. AROME 21 x 21 grid (5046 bytes), ARPEGE 6 x 6
+(1398 bytes). The adapter independently validates decoded bounds, grid,
+field/level inventory, run, valid times, checksum, complete framing and
+size before export. It does not remap or silently alter the request.
+
+The first version advertises nominal source horizons 42 h and 102 h,
+respectively, with a conservative nine-time limit. Actual regional
+coverage and exact forecast availability depend on the upstream run;
+neither the capability reply nor nominal horizon guarantees availability.
+The adapter discovers the common run of every requested field dynamically,
+limits fallback to three eligible runs of that same model, and reuses the
+existing exact-subset cache after checking the catalogue. It requests a
+single native field at a time; no partial response is published. Catalogue
+and data downloads are bounded, credentials are sent in the apikey header,
+and redirects are refused. Provider-level quota across different
+applications or instances is not centrally coordinated.
+
+Use distinct private state directories and free loopback ports:
+
+```bash
+python -u services/maritime/weather_provider.py \
+  --state ~/omcn/nodes/ws313-arome-provider --port 18429 \
+  --service-name "Meteo-France AROME On Demand" \
+  --allow CLIENT_LXMF_HASH \
+  arome --api-key-file ~/omcn/secrets/meteofrance-arome.key
+
+python -u services/maritime/weather_provider.py \
+  --state ~/omcn/nodes/ws313-arpege-provider --port 18430 \
+  --service-name "Meteo-France ARPEGE On Demand" \
+  --allow CLIENT_LXMF_HASH \
+  arpege --api-key-file ~/omcn/secrets/meteofrance-arpege.key
+```
+
+These are separate processes; never start both in the same foreground
+terminal. The GUI adds ARPEGE as a selectable model and handles decimal
+0.025/0.1 grid alignment using numerical tolerance, without rounding
+already aligned coordinates outward. Only explicitly accepted alignment
+changes request coordinates.
+
+## Configured multi-model provider (WS3-13A-5)
+
+A single independent weather node can expose any nonempty subset of GFS,
+ICON-EU, AROME and ARPEGE using one LXMF identity. Existing single-model
+modes are unchanged. The configured source list is a versioned JSON file,
+owned by the launching user with no group/other access (0600), outside
+the repository. Example:
+
+```json
+{
+  "version": 1,
+  "sources": [
+    {"model": "GFS"},
+    {"model": "ICON-EU"},
+    {"model": "AROME", "apiKeyFile": "~/omcn/secrets/meteofrance-arome.key"},
+    {"model": "ARPEGE", "apiKeyFile": "~/omcn/secrets/meteofrance-arpege.key"}
+  ]
+}
+```
+
+Only listed model adapters are enabled. Duplicate models, unknown
+properties, inline credentials, unrecognised models and missing/bad
+credential files are rejected at startup. Absolute paths or paths using
+the home-directory prefix are accepted for API key files. Neither the
+configuration nor keys are sent to the yacht.
+
+```bash
+python -u services/maritime/weather_provider.py \
+  --state ~/omcn/nodes/ws313-multi-provider --port 18431 \
+  --service-name "OMCN Multi-Model Weather" \
+  --allow CLIENT_LXMF_HASH \
+  multi --config ~/omcn/nodes/ws313-multi-sources.json
+```
+
+Capabilities use the existing on-demand product and list the configured
+models with each model's grid, fields and source constraints. They add
+an optional `requiresModel: true` flag. The current client displays
+“Select forecast model…” instead of Auto when this flag is present,
+and blocks the request until an explicit model is selected. An older
+client may send Auto, but the provider then responds with the bounded
+`model_required` error, not a forecast. An unsupported model is rejected.
+No upstream model is selected or contacted during capability lookup.
+
+Each manual request is dispatched only to the selected model's existing
+adapter, which validates the exact requested grid, area, parameters, time
+interval and size. Same-model run fallback remains supported inside
+adapters. An unavailable source never triggers another model. ICON-EU retains
+its isolated system Python scientific worker. Each configured model has
+its own 64 MiB/64-entry cache (up to 256 MiB across four enabled models)
+under the private state directory and existing single-writer provider lock.
+Provider configuration is read on startup; restart that provider alone to
+apply changes. No scheduling, automatic yacht requests, central gateway,
+or quota coordination across multiple independent instances is introduced.
+
+## Extensible parameter registry (WS3-13B-1)
+
+The versioned registry in `weather_parameters.py` and mirrored client
+`maritime_parameters.js` defines stable product identifiers, exact GRIB
+fields/levels, display labels and, for new products, statistical semantics.
+The client creates the checkboxes from the registry; new parameters are
+unchecked by default. Reported model-specific capability support controls
+availability. A checked field that becomes unsupported remains checked
+with an explicit warning so the operator can uncheck it; no implicit
+parameter removal, substitution or addition occurs.
+
+| Stable request parameter | GRIB field | Validated sources |
+|---|---|---|
+| wind | 10u, 10v at 10 m | GFS, ICON-EU, AROME, ARPEGE |
+| pressure | prmsl meanSea 0 | All four |
+| gust_10m_1h_max | max_i10fg, heightAboveGround 10, paramId 237318, maximum over preceding hour | AROME, ARPEGE |
+| air_temperature_2m | 2t, heightAboveGround 2, paramId 167, instantaneous | ARPEGE |
+
+A 3-hour request interval samples the preceding-hour maximum at each
+requested validity time, not the maximum over the entire 3-hour interval.
+The independent ecCodes decoder verifies parameter ID, statistical
+operation, hour units and exact interval for the new fields. Legacy wind
+and pressure retain the established validation and wire format. Météo-France
+uses the verified WCS coverage identifiers and only advertises supported
+products; other adapters reject an unimplemented product. Longer
+forecast ranges remain subject to actual upstream availability.
+
+NUC2 diagnostic for 28 Dec 2026 run 12:00Z, 19:00Z validity:
+both Météo-France gust files reported max_i10fg / 237318 / max steps 6–7;
+ARPEGE reported 2t / 167 / instant 7–7. AROME 2m temperature was not
+returned for that query. The CAPE WCS file decoded as unknown / 0, so no
+CAPE mapping or units are asserted or exposed yet. The surface temperature
+candidate returned t / 130 / surface 0 / K, not an identified sea surface
+temperature product, so it is not exposed as SST. Further identification
+is needed before those products can be advertised. No change to existing
+GRIB2 bytes, native export, Signal K, or Core is required for these additions.
+
+### WS3-13B-02 — expanded atmospheric products
+
+GFS: instantaneous surface gust (gust/260065), 2 m air temperature
+(2t/167), and surface-based CAPE (cape/59). ICON-EU: preceding-hour
+maximum 10 m gust (max_i10fg/237318), 2 m air temperature, and mean-layer
+CAPE (CAPE_ML/500153; DWD ML fixed-surface code, ecCodes level unknown).
+All identified on live source GRIBs. Preserve exact original field
+identity, statistical window and units. Do not equate GFS gust with the
+one-hour maximum or surface CAPE with mean-layer CAPE.
+French CAPE remains disabled (lfpw 0/7/200 decodes unknown); AROME 2 m
+temperature is not advertised. Existing French gust and ARPEGE temperature
+remain supported. No SST inferred from generic surface data.
+
+GFS uses separate level-filter groups (legacy wind/pressure, surface
+gust/CAPE, 2 m temperature), preventing NOMADS cross-product retrieval.
+The 25-group-request budget is applied before acquisition: e.g. all
+fields allow eight valid times; legacy wind/pressure retains 25.
+ICON-EU retains a 40-fetch budget including two coordinate messages;
+e.g. all six fields allow six valid times. Both adapters retain byte
+limits and explicit failure instead of silently reducing the request.
+The general advertised maxTimes is an upper bound; combined selections
+may hit the source job budget earlier. Native delivery/ICON remapping of
+the new products still requires a real acquisition check.
+
+### WS3-13C-1 — NOAA GFS-Wave
+
+Explicit independent model GFS-WAVE, NOAA global 0.25 degree product.
+The nine supported products are the observed combined significant
+height, primary wave mean period, primary wave direction, wind-wave
+height/mean period/direction, and first swell partition height/mean
+period/direction. Preserve source-specific raw codes, ecCodes parameter
+IDs, level 1 (surface or orderedSequenceData), instantaneous forecast
+step, and units; primary wave period is not silently relabelled as peak
+or combined mean. Swell sequence 1 is not relabelled total swell.
+
+The first live probe (-10,38,-8,39) returned a 0.25 degree regular_ll
+8x5 grid ending at -8.25 longitude, with 21 or 38 missing points
+depending on field. The adapter extends the upstream eastern filter
+by one native column to compensate for the observed exclusive edge;
+requested bounds are not altered and final decoding must match them
+exactly. Verify corrected endpoint in a standalone live test before
+deployment. Native data are not remapped or repacked. The provider
+verifies raw wave codes, statistics, units, grid, bitmap/point/missing
+counts and valid-value ranges; all-missing partitions are retained,
+not replaced with zeros. Original bytes are preserved in cache/output.
+
+Same bounded NOMADS HTTP fetcher and cadence as atmospheric GFS,
+separate model identity and cache. Up to 25 valid times, hourly
+through 120 h then 3-hourly through 384 h, subject to actual published
+runs and output byte budget; no antimeridian regions. Optional
+gfs-wave standalone provider mode or add {"model":"GFS-WAVE"} to the
+private multi-model configuration only after standalone acceptance.
+UI filters unselected unavailable parameters, but preserves an
+explicitly checked unsupported parameter until the operator unchecks
+it. No automatic requests or model/parameter substitution.

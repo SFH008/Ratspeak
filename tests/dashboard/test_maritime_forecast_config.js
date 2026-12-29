@@ -65,3 +65,96 @@ test('ICON-EU extent limits are advisory and no false coverage guarantee is show
     const outside={...req,bounds:{west:-45,south:46,east:-44.5,north:46.5}};
     assert.match(config.assess(reply,outside,now).message,/source geographic extent/);
 });
+test('reported grids are model-specific and do not silently modify the request',()=>{
+    const dynamic={services:[{inventory:'on_demand',maxBytes:1048576,datasets:[],sources:[
+        {model:'GFS',resolutionDegrees:.25},{model:'ICON-EU',resolutionDegrees:.0625}]}]};
+    assert.deepEqual(config.reportedGrids(dynamic,'GFS',now),[.25]);
+    assert.deepEqual(config.reportedGrids(dynamic,'ICON-EU',now),[.0625]);
+    assert.deepEqual(config.reportedGrids(dynamic,'AUTO',now),[.0625,.25]);
+    assert.deepEqual(config.reportedGrids(dynamic,'AROME',now),[]);
+    assert.deepEqual(config.reportedGrids(null,'GFS',now),[]);
+});
+test('outward grid alignment is a preview only, refuses coverage clipping and blocks known mismatches',()=>{
+    const dynamic={services:[{inventory:'on_demand',maxBytes:1048576,datasets:[],sources:[{
+        model:'ICON-EU',resolutionDegrees:.0625,parameters:['wind','pressure'],
+        maxTimes:9,maxForecastHour:48,hourlyThrough:48,maxGridValues:2000000,
+        coverageBounds:[-25.5,24.8,64,71.7]}]}]};
+    const req={...w,bounds:{west:-5.01,east:-4.49,south:46.01,north:46.49}};
+    const original=structuredClone(req);
+    const preview=config.alignedArea(dynamic,req);
+    assert.deepEqual(preview.to,[-5.0625,46,-4.4375,46.5]);
+    assert.equal(preview.possible,true);
+    assert.deepEqual(req,original);
+    assert.equal(config.assess(dynamic,req,now).blocking,true);
+    assert.equal(config.assess(dynamic,{...req,bounds:preview.bounds},now).state,'unknown');
+    assert.equal(config.alignedArea(dynamic,{...req,bounds:preview.bounds}),null);
+    assert.equal(config.alignedArea(null,req),null);
+    assert.equal(config.alignedArea(dynamic,{...req,bounds:{...req.bounds,west:-25.51}}).possible,false);
+    assert.notEqual(config.assess(reply,{...w,resolutionDegrees:.25},now).blocking,true);
+});
+test('decimal Météo-France grids align without phantom outward expansion',()=>{
+    for(const [model,r] of [['AROME',.025],['ARPEGE',.1]]){
+        const reply={services:[{inventory:'on_demand',maxBytes:1048576,datasets:[],sources:[{
+            model,resolutionDegrees:r,parameters:['wind','pressure'],maxTimes:9,
+            maxForecastHour:42,hourlyThrough:42,maxGridValues:2000000}]}]};
+        const req={...w,model,resolutionDegrees:r,bounds:{west:-5.3,south:46.1,east:-5.2,north:46.2}};
+        assert.equal(config.assess(reply,req,now).state,'unknown');
+        assert.equal(config.alignedArea(reply,req),null);
+        const off={...req,bounds:{...req.bounds,west:-5.31}};
+        const preview=config.alignedArea(reply,off);
+        assert.equal(preview.possible,true);
+        assert.equal(preview.to[1],46.1);
+        assert.equal(preview.to[2],-5.2);
+        assert.equal(config.assess(reply,{...off,bounds:preview.bounds},now).state,'unknown');
+    }
+});
+test('configured multi-model provider requires explicit selection and never aligns Auto',()=>{
+    const reply={services:[{inventory:'on_demand',requiresModel:true,maxBytes:65536,datasets:[],
+        sources:[{model:'GFS',resolutionDegrees:.25,maxTimes:25,maxForecastHour:384,hourlyThrough:120,
+            parameters:['wind','pressure'],maxGridValues:2000000},
+            {model:'ARPEGE',resolutionDegrees:.1,maxTimes:9,maxForecastHour:102,hourlyThrough:102,
+            parameters:['wind','pressure'],maxGridValues:2000000}]}]};
+    const req={...w,model:'AUTO',resolutionDegrees:.25};
+    assert.equal(config.assess(reply,req,now).blocking,true);
+    assert.match(config.assess(reply,req,now).message,/explicit forecast model/);
+    assert.equal(config.assess(reply,{...req,model:undefined},now).blocking,true);
+    assert.deepEqual(config.reportedGrids(reply,'AUTO',now),[]);
+    assert.equal(config.alignedArea(reply,{...req,bounds:{...req.bounds,west:-5.01}}),null);
+    assert.deepEqual(config.reportedGrids(reply,'GFS',now),[.25]);
+    assert.deepEqual(config.reportedGrids(reply,'ARPEGE',now),[.1]);
+    assert.equal(config.assess(reply,{...req,model:'GFS'},now).state,'unknown');
+    assert.equal(config.assess(reply,{...req,model:'ARPEGE'},now).blocking,true);
+    assert.equal(config.assess(reply,{...req,model:'ARPEGE',resolutionDegrees:.1},now).state,'unknown');
+    const legacy={services:[{...reply.services[0],requiresModel:undefined}]};
+    assert.equal(config.assess(legacy,req,now).state,'unknown');
+});
+test('model-specific parameter inventory never implicitly selects an unsupported field',()=>{
+    const source=(model,parameters,resolutionDegrees)=>({model,parameters,resolutionDegrees,
+        maxTimes:9,maxForecastHour:42,hourlyThrough:42,maxGridValues:2000000});
+    const reply={services:[{inventory:'on_demand',requiresModel:true,datasets:[],maxBytes:65536,
+        sources:[source('AROME',['wind','pressure','gust_10m_1h_max'],.025),
+            source('ARPEGE',['wind','pressure','gust_10m_1h_max','air_temperature_2m'],.1)]}]};
+    assert.deepEqual(config.reportedParameters(reply,'AROME',now),['wind','pressure','gust_10m_1h_max']);
+    assert.deepEqual(config.reportedParameters(reply,'AUTO',now),[]);
+    assert.deepEqual(config.reportedParameters(null,'AROME',now),null);
+    const req={...w,model:'AROME',resolutionDegrees:.025,parameters:['air_temperature_2m']};
+    assert.equal(config.assess(reply,req,now).blocking,true);
+    assert.deepEqual(req.parameters,['air_temperature_2m']);
+    assert.equal(config.assess(reply,{...req,model:'ARPEGE',resolutionDegrees:.1},now).state,'unknown');
+});
+test('EWAM geometry uses both distinct native increments for assessment and outward alignment',()=>{
+    const source={model:'EWAM',gridResolutionDegrees:{longitude:.1,latitude:.05},
+        parameters:['wave_height_significant'],maxTimes:11,maxForecastHour:78,hourlyThrough:78,
+        maxFieldTimes:32,stepHoursMultiple:1,maxGridValues:2000000,coverageBounds:[-10.5,30,42,66]};
+    const reply={services:[{inventory:'on_demand',requiresModel:true,maxBytes:65536,datasets:[],sources:[source]}]};
+    const req={model:'EWAM',gridResolutionDegrees:source.gridResolutionDegrees,parameters:source.parameters,
+        bounds:{west:-10,south:38.05,east:-8,north:39},forecastHours:1,stepHours:1,maxBytes:65536};
+    assert.equal(config.assess(reply,req,now).state,'unknown');
+    assert.deepEqual(config.reportedGridDefinitions(reply,'EWAM',now),[{model:'EWAM',gridResolutionDegrees:source.gridResolutionDegrees}]);
+    assert.deepEqual(config.reportedGrids(reply,'EWAM',now),[]);
+    assert.equal(config.alignedArea(reply,req),null);
+    const off={...req,bounds:{west:-10.03,south:38.02,east:-8.02,north:39.03}};
+    assert.deepEqual(config.alignedArea(reply,off).to,[-10.1,38,-8,39.05]);
+    assert.equal(config.assess(reply,{...req,gridResolutionDegrees:{longitude:.05,latitude:.1}},now).blocking,true);
+    assert.equal(config.assess(reply,{...req,resolutionDegrees:.1},now).blocking,true);
+});
