@@ -13,7 +13,7 @@
     <title>Ratspeak - Dashboard</title>
     <link rel="stylesheet" href="/static/fonts/fonts.css?v=ui-20260924-4">
     <link rel="stylesheet" href="/static/style.css?v=ui-20260924-4">
-    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-13c-03d">
+    <link rel="stylesheet" href="/static/maritime-weather.css?v=ws3-16e-01">
 </head>
 <body class="host-gated">
 
@@ -28,8 +28,11 @@
         <a class="ui-nav-item" data-view="message" href="#message"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span class="lbl">Messages</span><span class="ui-unread" id="nav-unread-dot" role="img" aria-label="Unread" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Messages</span></a>
         <a class="ui-nav-item" data-view="channels" href="#channels"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 16.5a6 6 0 0 1 0-9"/><path d="M15.5 7.5a6 6 0 0 1 0 9"/><path d="M5.5 19.5a10 10 0 0 1 0-15"/><path d="M18.5 4.5a10 10 0 0 1 0 15"/><circle cx="12" cy="12" r="1.7"/></svg><span class="lbl">Channels</span><span class="ui-unread" id="nav-channels-unread" role="img" aria-label="Unread" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Channels</span></a>
         <a class="ui-nav-item" data-view="calls" href="#calls" hidden><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/></svg><span class="lbl">Calls</span><span class="ui-count" id="nav-calls-count" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Calls</span></a>
-        <a class="ui-nav-item" data-view="weather" href="#weather" aria-label="Weather"><span class="mw-nav-icon" aria-hidden="true">☁</span><span class="lbl">Weather</span><span class="ui-tooltip shell-tip" aria-hidden="true">Weather</span></a>
         <a class="ui-nav-item" data-view="games" href="#games"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 11h4M8 9v4"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258A4 4 0 0 0 17.32 5z"/></svg><span class="lbl">Games</span><span class="ui-unread" id="nav-games-unread" role="img" aria-label="Unread" hidden></span><span class="ui-tooltip shell-tip" aria-hidden="true">Games</span></a>
+        <div class="ui-sidebar-sep" role="presentation"></div>
+        <a class="ui-nav-item mw-weather-nav" data-view="weather" href="#weather" aria-label="Weather - GRIB"><span class="mw-nav-icon" aria-hidden="true">☁</span><span class="lbl">Weather - GRIB</span><span class="ui-tooltip shell-tip" aria-hidden="true">Weather - GRIB</span></a>
+        <a class="ui-nav-item mw-weather-nav" data-view="weather-wfax" href="#weather-wfax" aria-label="Weather - WFax/Synoptic"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M5 8c5-5 9 5 14 0M5 12c5-5 9 5 14 0M5 16c5-5 9 5 14 0"/></svg><span class="lbl">Weather - WFax/Synoptic</span><span class="ui-tooltip shell-tip" aria-hidden="true">Weather - WFax/Synoptic</span></a>
+        <a class="ui-nav-item mw-weather-nav" data-view="weather-imagery" href="#weather-imagery" aria-label="Weather - Imagery"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span class="lbl">Weather - Imagery</span><span class="ui-tooltip shell-tip" aria-hidden="true">Weather - Imagery</span></a>
         <div class="ui-sidebar-sep" role="presentation"></div>
         <a class="ui-nav-item" data-view="contacts" href="#contacts"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="lbl">Contacts</span><span class="ui-tooltip shell-tip" aria-hidden="true">Contacts</span></a>
         <a class="ui-nav-item" data-view="peers" href="#peers"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span class="lbl">Peers</span><span class="ui-tooltip shell-tip" aria-hidden="true">Peers</span></a>
@@ -81,7 +84,11 @@
                 <div class="ui-menu-sep" role="separator"></div>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="calls" aria-label="Calls" hidden><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.91.33 1.8.63 2.65a2 2 0 0 1-.45 2.11L8.09 9.69a16 16 0 0 0 6.22 6.22l1.21-1.2a2 2 0 0 1 2.11-.45c.85.3 1.74.51 2.65.63A2 2 0 0 1 22 16.92z"/></svg><span class="lbl">Calls</span><span class="ui-count" id="bs-calls-count" aria-hidden="true" hidden></span></button>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="contacts"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span class="lbl">Contacts</span></button>
-                <button type="button" class="ui-menu-item" role="menuitem" data-view="weather" aria-label="Weather"><span class="mw-nav-icon" aria-hidden="true">☁</span><span class="lbl">Weather</span></button>
+                <div class="ui-menu-sep" role="separator"></div>
+                <button type="button" class="ui-menu-item mw-weather-nav" role="menuitem" data-view="weather" aria-label="Weather - GRIB"><span class="mw-nav-icon" aria-hidden="true">☁</span><span class="lbl">Weather - GRIB</span></button>
+                <button type="button" class="ui-menu-item mw-weather-nav" role="menuitem" data-view="weather-wfax" aria-label="Weather - WFax/Synoptic"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M5 8c5-5 9 5 14 0M5 12c5-5 9 5 14 0M5 16c5-5 9 5 14 0"/></svg><span class="lbl">Weather - WFax/Synoptic</span></button>
+                <button type="button" class="ui-menu-item mw-weather-nav" role="menuitem" data-view="weather-imagery" aria-label="Weather - Imagery"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg><span class="lbl">Weather - Imagery</span></button>
+                <div class="ui-menu-sep" role="separator"></div>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="games"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 11h4M8 9v4"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258A4 4 0 0 0 17.32 5z"/></svg><span class="lbl">Games</span><span class="ui-count" id="bs-games-unread" hidden></span></button>
                 <button type="button" class="ui-menu-item" role="menuitem" data-view="settings"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="lbl">Settings</span></button>
             </div>
@@ -124,7 +131,7 @@
         <div class="view" id="view-weather">
             <div class="mw-page ui-scroll">
                 <header class="mw-head">
-                    <div><h1 class="ui-detail-title">Weather</h1><p>Request and save GRIB2 forecasts over Reticulum.</p></div>
+                    <div><h1 class="ui-detail-title">Weather - GRIB</h1><p>Request and save GRIB2 forecasts over Reticulum.</p></div>
                 </header>
                 <section class="mw-card mw-provider-panel" id="ml-panel" aria-labelledby="ml-title" hidden>
                     <div class="mw-section-head"><h2 id="ml-title">Forecast library</h2>
@@ -260,6 +267,136 @@
                         <p class="mw-note" id="mw-history-summary" aria-live="polite"></p>
                         <p class="mw-status" role="status" id="mw-files-status" aria-live="polite"></p>
                         <div id="mw-results" class="mw-results"><p class="mw-empty">Enter a provider and select Refresh.</p></div>
+                    </section>
+                </div>
+            </div>
+        </div>
+
+        <div class="view" id="view-weather-wfax">
+            <div class="mw-page ui-scroll">
+                <header class="mw-head">
+                    <div><h1 class="ui-detail-title">Weather - WFax/Synoptic</h1><p>Request and save synoptic weather charts over Reticulum.</p></div>
+                </header>
+                <section class="mw-card mw-provider-panel" id="mcl-panel" hidden aria-labelledby="mcl-title">
+                    <div class="mw-section-head"><h2 id="mcl-title">Chart library</h2>
+                        <button type="button" class="ui-btn" id="mcl-refresh">Refresh library</button></div>
+                    <label class="mw-label">Chart<select id="mcl-filter"><option value="all">All charts</option></select></label>
+                    <p class="mw-note mh-file-status" id="mcl-directory"></p>
+                    <p class="mw-status" id="mcl-status" role="status" aria-live="polite"></p>
+                    <div id="mcl-list" class="mw-results"><p class="mw-empty">Refresh to view saved local charts.</p></div>
+                    <section id="mcl-confirmation" hidden class="mw-record" aria-label="Confirm chart deletion">
+                        <p id="mcl-confirm-text" class="mw-note"></p>
+                        <div class="mw-actions">
+                            <button type="button" class="ui-btn" id="mcl-cancel">Cancel</button>
+                            <button type="button" class="ui-btn" id="mcl-delete">Delete file and metadata</button>
+                        </div>
+                    </section>
+                    <dialog id="mcl-dialog" aria-label="Verified saved chart">
+                        <div class="mcl-viewer" id="mcl-surface">
+                            <div class="mw-section-head"><p id="mcl-caption" class="mw-note"></p>
+                                <button type="button" class="ui-btn" id="mcl-close">Close chart</button></div>
+                            <div class="mw-actions">
+                                <button type="button" class="ui-btn" id="mcl-out" aria-label="Zoom out">−</button>
+                                <span id="mcl-zoom" class="mw-note"></span>
+                                <button type="button" class="ui-btn" id="mcl-in" aria-label="Zoom in">+</button>
+                                <button type="button" class="ui-btn" id="mcl-fit">Fit width</button>
+                                <button type="button" class="ui-btn" id="mcl-actual">Actual pixels</button>
+                                <button type="button" class="ui-btn" id="mcl-fullscreen">Fullscreen</button>
+                            </div>
+                            <div id="mcl-scroll" tabindex="0" aria-label="Drag or scroll to inspect chart"><img id="mcl-image" alt="Verified saved DWD chart" draggable="false"></div>
+                        </div>
+                    </dialog>
+                </section>
+                <section class="mw-card mw-provider-panel" id="mc-panel" aria-labelledby="mc-title">
+                    <div class="mw-section-head"><h2 id="mc-title">Weather charts</h2>
+                        <button type="button" class="ui-btn" id="mc-read">Read replies</button></div>
+                    <form id="mc-form">
+                        <label class="mw-label">Chart provider (LXMF address)<input id="mc-provider" required maxlength="32" pattern="[0-9a-fA-F]{32}" spellcheck="false" autocomplete="off"></label>
+                        <div class="mw-actions"><button type="button" class="ui-btn" id="mc-use-provider">Use provider selected in Weather - GRIB</button>
+                            <button type="button" class="ui-btn" id="mc-capabilities">Request capabilities</button></div>
+                        <p id="mc-reported" class="mw-note">Capabilities not yet read.</p>
+                        <div class="mw-grid">
+                            <label class="mw-label">DWD chart<select id="mc-product"></select></label>
+                            <label class="mw-label">Representation<select id="mc-format"><option value="lossless_webp">Lossless WebP (full resolution)</option><option value="original_png">Original PNG</option></select></label>
+                            <label class="mw-label">Maximum file (KiB)<input id="mc-budget" type="number" min="1" max="16384" step="1" value="1024" required></label>
+                        </div>
+                        <div class="mw-actions"><button type="submit" class="mw-primary">Request chart</button></div>
+                    </form>
+                    <p id="mc-status" class="mw-status" role="status" aria-live="polite"></p>
+                    <div id="mc-results" class="mw-results"><p class="mw-empty">Choose a provider and read replies.</p></div>
+                    <section id="mc-viewer" hidden aria-label="Verified chart viewer">
+                        <p id="mc-caption" class="mw-note"></p>
+                        <div class="mw-actions">
+                            <button type="button" class="ui-btn" id="mc-zoom-out" aria-label="Zoom out">−</button>
+                            <span id="mc-zoom-value">100%</span>
+                            <button type="button" class="ui-btn" id="mc-zoom-in" aria-label="Zoom in">+</button>
+                            <button type="button" class="ui-btn" id="mc-fit">Fit width</button>
+                            <button type="button" class="ui-btn" id="mc-close">Close chart</button>
+                        </div>
+                        <div id="mc-scroll" tabindex="0" aria-label="Scroll to inspect weather chart"><img id="mc-image" alt="Received DWD weather chart"></div>
+                        <label class="mw-review"><input type="checkbox" id="mc-trust">I recognise this provider. Sender signature evidence is not exposed by Core.</label>
+                        <div class="mw-actions"><button type="button" class="ui-btn" id="mc-save" disabled>Save to Downloads</button></div>
+                        <p id="mc-save-status" class="mw-note" role="status" aria-live="polite"></p>
+                    </section>
+                </section>
+            </div>
+        </div>
+
+        <div class="view" id="view-weather-imagery">
+            <div class="mw-page ui-scroll">
+                <header class="mw-head">
+                    <div><h1 class="ui-detail-title">Weather - Imagery</h1></div>
+                </header>
+                <div id="mi-root">
+                    <section class="mw-card mw-provider-panel" id="mi-library" aria-labelledby="mi-library-title" hidden>
+                        <div class="mw-section-head"><h2 id="mi-library-title">Imagery library</h2>
+                            <button type="button" class="ui-btn" id="mi-refresh">Refresh library</button></div>
+                        <p class="mw-note">Previously saved satellite and synthetic test images. Available offline without a provider.</p>
+                        <div class="mw-grid"><label class="mw-label">Product<select id="mi-product-filter"><option value="all">All products</option></select></label>
+                        <label class="mw-label">Profile<select id="mi-filter"><option value="all">All profiles</option></select></label></div>
+                        <p id="mi-directory" class="mp-identity"></p>
+                        <p id="mi-library-status" class="mw-status" role="status" aria-live="polite"></p>
+                        <div id="mi-library-list" class="mw-results"><p class="mw-empty">Refresh to read saved images.</p></div>
+                    </section>
+                    <section class="mw-card mw-provider-panel" id="mi-panel" aria-labelledby="mi-title">
+                        <div class="mw-section-head"><h2 id="mi-title">Satellite imagery</h2>
+                            <button type="button" class="ui-btn" id="mi-read">Read replies</button></div>
+                        <p class="mw-warning">Real imagery uses publisher-reported observation times, not independently verified scans. Synthetic test images are not weather.</p>
+                        <form id="mi-form">
+                            <label class="mw-label">Imagery provider (LXMF address)<input id="mi-provider" required maxlength="32" pattern="[0-9a-fA-F]{32}" spellcheck="false" autocomplete="off"></label>
+                            <div class="mw-actions">
+                                <button type="button" class="ui-btn" id="mi-use-provider">Use provider selected in Weather - GRIB</button>
+                                <button type="button" class="ui-btn" id="mi-capabilities">Request capabilities</button>
+                            </div>
+                            <p id="mi-reported" class="mw-note">Request capabilities, then read replies.</p>
+                            <div class="mw-grid">
+                                <label class="mw-label">Product<select id="mi-product"><option value="">Read provider capabilities</option></select></label>
+                                <label class="mw-label">Image profile<select id="mi-profile"></select></label>
+                                <label class="mw-label">Maximum file (bytes)<input id="mi-budget" type="number" min="1" step="1" required></label>
+                            </div>
+                            <div class="mw-actions"><button type="submit" class="mw-primary" id="mi-request" disabled>Request image</button></div>
+                        </form>
+                        <p id="mi-storage-note" class="mw-note"></p>
+                        <p id="mi-status" class="mw-status" role="status" aria-live="polite"></p>
+                        <h3>Image requests</h3>
+                        <div id="mi-history" class="mw-results"><p class="mw-empty">Choose a provider and read replies.</p></div>
+                    </section>
+                    <section class="mw-card" id="mi-viewer" hidden aria-label="Verified imagery viewer">
+                        <div class="mw-section-head"><h2>Verified imagery</h2><button type="button" class="ui-btn" id="mi-close">Close image</button></div>
+                        <p id="mi-caption" class="mw-warning"></p>
+                        <div class="mw-actions">
+                            <button type="button" class="ui-btn" id="mi-out" aria-label="Zoom out">−</button>
+                            <span id="mi-zoom" class="mw-note"></span>
+                            <button type="button" class="ui-btn" id="mi-in" aria-label="Zoom in">+</button>
+                            <button type="button" class="ui-btn" id="mi-fit">Fit width</button>
+                            <button type="button" class="ui-btn" id="mi-actual">Actual pixels</button>
+                        </div>
+                        <div id="mi-scroll" tabindex="0" aria-label="Drag or scroll to inspect image"><img id="mi-image" alt="Verified imagery" draggable="false"></div>
+                        <p id="mi-attribution" class="mw-note" hidden></p>
+                        <div id="mi-view-provenance"></div>
+                        <label class="mw-review" id="mi-trust-row" hidden><input type="checkbox" id="mi-trust">I recognise this provider. Sender signature evidence is not exposed by Core.</label>
+                        <div class="mw-actions" id="mi-save-row" hidden><button type="button" class="ui-btn" id="mi-save" disabled>Save image + provenance to Downloads</button></div>
+                        <p id="mi-save-status" class="mw-note" role="status" aria-live="polite"></p>
                     </section>
                 </div>
             </div>
@@ -593,7 +730,7 @@
 <!-- Synchronous load order matters: state/constants/host_state/nav before any
      caller of their module-level functions; tauri_events.js last (wires
      everything above). Reordering breaks fresh boots silently. -->
-<script src="/static/js/state.js?v=ws3-12c2"></script>
+<script src="/static/js/state.js?v=ws3-16e-02"></script>
 <script src="/static/js/constants.js?v=ui-20260924-4"></script>
 <script src="/static/js/ui_kit.js?v=ui-20260924-4"></script>
 <script src="/static/js/standalone_offers.js?v=ui-20260924-4"></script>
@@ -605,7 +742,7 @@
 <script src="/static/js/core_off.js?v=ui-20260924-4"></script>
 <script src="/static/js/welcome.js?v=ui-20260924-4"></script>
 <script src="/static/js/migration.js?v=ui-20260924-4"></script>
-<script src="/static/js/nav.js?v=ui-20260924-4"></script>
+<script src="/static/js/nav.js?v=ws3-weather-nav-01"></script>
 <script src="/static/js/gestures.js?v=ui-20260924-4"></script>
 <script src="/static/js/view_stack.js?v=ui-20260924-4"></script>
 
@@ -638,6 +775,11 @@
 <script src="/static/js/maritime_map_land.js?v=ws3-11a"></script>
 <script src="/static/js/maritime_weather_map.js?v=ws3-11a"></script>
 <script src="/static/js/maritime_forecast_config.js?v=ws3-13c-03d"></script>
+<script src="/static/js/maritime_charts.js?v=ws3-15c-01"></script>
+<script src="/static/js/maritime_chart_library.js?v=ws3-15c-02"></script>
+<script src="/static/js/maritime_imagery.js?v=ws3-16f-03"></script>
+<script src="/static/js/maritime_real_imagery.js?v=ws3-16f-03"></script>
+<script src="/static/js/maritime_imagery_ui.js?v=ws3-16f-03"></script>
 <script src="/static/js/delivery_details.js?v=ui-20260924-4"></script>
 <script src="/static/js/contacts.js?v=ui-20260924-4"></script>
 <script src="/static/js/conversation_threads.js?v=ui-20260924-4"></script>

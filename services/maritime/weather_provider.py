@@ -20,9 +20,15 @@ import time
 if __package__:
     from . import weather_backend as backend
     from . import service_capabilities as capabilities
+    from . import weather_chart_dwd as chart
+    from . import weather_satellite_test as imagery
+    from . import weather_satellite_live as live_imagery
 else:
     import weather_backend as backend
     import service_capabilities as capabilities
+    import weather_chart_dwd as chart
+    import weather_satellite_test as imagery
+    import weather_satellite_live as live_imagery
 
 MAX_RECORDS = 128
 QUEUE_LIMIT = 8
@@ -51,7 +57,7 @@ def auth_request(message, own, allowed):
         envelope = json.loads(raw)
     except (UnicodeError, ValueError, RecursionError):
         return None
-    if (not isinstance(envelope, dict) or envelope.get("type") not in ("maritime.weather.request", capabilities.REQUEST)
+    if (not isinstance(envelope, dict) or envelope.get("type") not in ("maritime.weather.request", capabilities.REQUEST, chart.REQUEST, imagery.REQUEST, live_imagery.REQUEST)
             or not backend.request_id(envelope.get("request_id"))):
         return None
     return message.source_hash.hex(), envelope["request_id"], raw
@@ -97,7 +103,7 @@ class Ledger:
         self.db.close()
 
 
-def handle_job(ledger, data_backend, workdir, item, limit, send):
+def handle_job(ledger, data_backend, workdir, item, limit, send, charts=False, imagery_test=False, imagery_live=False):
     """One bounded job; send(destination, envelope, bytes|None) returns receipt state."""
     sender, rid, raw = item
     disposition = ledger.reserve(sender,rid,raw)
@@ -113,6 +119,12 @@ def handle_job(ledger, data_backend, workdir, item, limit, send):
     if isinstance(envelope,dict) and envelope.get("type") == capabilities.REQUEST:
         try:
             response = capabilities.response(data_backend,envelope,limit)
+            if charts:
+                response["services"].append(chart.capability(limit))
+            if imagery_test:
+                response["services"].append(imagery.capability(limit))
+            if imagery_live:
+                response["services"].append(live_imagery.capability(limit))
         except Exception as exc:
             response = {"type":"maritime.service.capabilities.error","version":1,
                         "request_id":rid,"code":"capabilities_unavailable"}
@@ -129,30 +141,78 @@ def handle_job(ledger, data_backend, workdir, item, limit, send):
         ledger.update(sender,rid,result)
         log(f"REPLY {result.upper()} {rid} ({response['type']})")
         return result
-    try:
-        request = backend.parse_request(raw,limit)
-    except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
-        response = error_response(rid,"invalid_request")
-    else:
+    if isinstance(envelope,dict) and envelope.get("type") == chart.REQUEST:
         ledger.update(sender,rid,"generating")
-        path = workdir / (sender+"-"+rid) / "forecast.grib2"
         try:
-            path.parent.mkdir(mode=0o700)
-            started = datetime.now(timezone.utc)
-            response = data_backend.fulfil(request,path)
-            # Validate at the common boundary, even if an adapter already checked.
-            attachment = backend.verify_file(request,response,path,started)
-            log(f"FORECAST VALIDATED {rid} {len(attachment)} bytes SHA256 {response['sha256']}")
-        except backend.grib.AcquisitionRejected as error:
-            response = error_response(rid,error.code)
-            log(f"FORECAST REJECTED {rid} ({error.code})")
-        except (ValueError,KeyError,TypeError,AttributeError):
-            response = error_response(rid,"forecast_unavailable")
-            log(f"FORECAST UNAVAILABLE {rid}")
+            if not charts:
+                raise chart.ChartError("chart_disabled")
+            response,attachment = chart.fulfil(envelope,limit,workdir/(sender+"-"+rid))
+            log(f"CHART VALIDATED {rid} {len(attachment)} bytes SHA256 {response['sha256']}")
+        except chart.ChartError as exc:
+            attachment = None
+            response = chart.error(rid,exc.code)
+            log(f"CHART REJECTED {rid} ({exc.code})")
         except Exception as exc:
-            # Do not log or transmit credentials, URLs or traceback from backends.
-            response = error_response(rid,"provider_error")
-            log(f"PROVIDER ERROR {rid} ({type(exc).__name__})")
+            attachment = None
+            response = chart.error(rid,"chart_processing_failed")
+            log(f"CHART ERROR {rid} ({type(exc).__name__})")
+    elif isinstance(envelope,dict) and envelope.get("type") == imagery.REQUEST:
+        ledger.update(sender,rid,"generating")
+        try:
+            if not imagery_test:
+                raise imagery.ImageryError("imagery_disabled")
+            response,attachment = imagery.fulfil(envelope,limit,workdir/(sender+"-"+rid))
+            imagery.verify(envelope,attachment,response,limit)
+            log(f"SYNTHETIC IMAGERY VALIDATED {rid} {len(attachment)} bytes SHA256 {response['sha256']}")
+        except imagery.ImageryError as exc:
+            attachment = None
+            response = imagery.error(rid,exc.code)
+            log(f"IMAGERY REJECTED {rid} ({exc.code})")
+        except Exception as exc:
+            attachment = None
+            response = imagery.error(rid,"imagery_processing_failed")
+            log(f"IMAGERY ERROR {rid} ({type(exc).__name__})")
+    elif isinstance(envelope,dict) and envelope.get("type") == live_imagery.REQUEST:
+        ledger.update(sender,rid,"generating")
+        try:
+            if not imagery_live:
+                raise live_imagery.ImageryError("imagery_disabled")
+            response,attachment = live_imagery.fulfil(envelope,limit,workdir/(sender+"-"+rid))
+            live_imagery.verify(envelope,attachment,response,limit)
+            log(f"LIVE IMAGERY VALIDATED {rid} {len(attachment)} bytes SHA256 {response['sha256']}")
+        except live_imagery.ImageryError as exc:
+            attachment = None
+            response = live_imagery.error(rid,exc.code)
+            log(f"LIVE IMAGERY REJECTED {rid} ({exc.code})")
+        except Exception as exc:
+            attachment = None
+            response = live_imagery.error(rid,"imagery_processing_failed")
+            log(f"LIVE IMAGERY ERROR {rid} ({type(exc).__name__})")
+    else:
+        try:
+            request = backend.parse_request(raw,limit)
+        except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
+            response = error_response(rid,"invalid_request")
+        else:
+            ledger.update(sender,rid,"generating")
+            path = workdir / (sender+"-"+rid) / "forecast.grib2"
+            try:
+                path.parent.mkdir(mode=0o700)
+                started = datetime.now(timezone.utc)
+                response = data_backend.fulfil(request,path)
+                # Validate at the common boundary, even if an adapter already checked.
+                attachment = backend.verify_file(request,response,path,started)
+                log(f"FORECAST VALIDATED {rid} {len(attachment)} bytes SHA256 {response['sha256']}")
+            except backend.grib.AcquisitionRejected as error:
+                response = error_response(rid,error.code)
+                log(f"FORECAST REJECTED {rid} ({error.code})")
+            except (ValueError,KeyError,TypeError,AttributeError):
+                response = error_response(rid,"forecast_unavailable")
+                log(f"FORECAST UNAVAILABLE {rid}")
+            except Exception as exc:
+                # Do not log or transmit credentials, URLs or traceback from backends.
+                response = error_response(rid,"provider_error")
+                log(f"PROVIDER ERROR {rid} ({type(exc).__name__})")
     ledger.update(sender,rid,"reply_pending",response)
     try:
         result = send(sender,response,attachment)
@@ -245,6 +305,12 @@ def serve(args, data_backend):
             fields = {LXMF.FIELD_FILE_ATTACHMENTS:[[response["filename"],data]]} if data is not None else {}
             msg = LXMF.LXMessage(destination,source,content=json.dumps(response),
                                 title=("Maritime service capabilities" if response["type"].startswith("maritime.service.")
+                                       else "Maritime synthetic imagery response" if response["type"] == imagery.RESPONSE
+                                       else "Maritime imagery error" if response["type"] == imagery.ERROR
+                                       else "Maritime live imagery response" if response["type"] == live_imagery.RESPONSE
+                                       else "Maritime live imagery error" if response["type"] == live_imagery.ERROR
+                                       else "Maritime chart response" if response["type"] == chart.RESPONSE
+                                       else "Maritime chart error" if response["type"] == chart.ERROR
                                        else "Maritime weather response" if data is not None else "Maritime weather error"),
                                 fields=fields,desired_method=LXMF.LXMessage.DIRECT)
             finished = threading.Event()
@@ -268,6 +334,8 @@ def serve(args, data_backend):
         log(f"WEATHER PROVIDER LXMF ADDRESS: {source.hash.hex()}")
         log(f"LOCAL TCP LISTENER: 127.0.0.1:{args.port}")
         log(f"BACKEND: {args.backend}; allowed destinations: {len(allowed)}")
+        if args.imagery_live:
+            log("PUBLIC EUMETVIEW IMAGERY ENABLED; publisher-reported time is not independently verified")
         last = float("-inf")
         try:
             while not stopped.is_set():
@@ -281,7 +349,7 @@ def serve(args, data_backend):
                     item = jobs.get(timeout=0.5)
                 except queue.Empty:
                     continue
-                handle_job(ledger,data_backend,files,item,args.max_bytes,send)
+                handle_job(ledger,data_backend,files,item,args.max_bytes,send,charts=args.charts,imagery_test=args.imagery_test,imagery_live=args.imagery_live)
         finally:
             ledger.close()
             log("PROVIDER STOPPED; unresolved ledger entries require operator review")
@@ -294,6 +362,9 @@ def main():
     parser.add_argument("--port",default=18425,type=int)
     parser.add_argument("--service-name", help="Explicitly advertise a maritime service candidate")
     parser.add_argument("--max-bytes",default=1024*1024,type=int)
+    parser.add_argument("--charts",action="store_true",help="Opt in to DWD chart acquisition (system Python with Pillow)")
+    parser.add_argument("--imagery-test",action="store_true",help="Opt in to synthetic imagery tests, independently of live imagery")
+    parser.add_argument("--imagery-live",action="store_true",help="Opt in to public EUMETView rendered imagery (CC BY 4.0; nominal WMS time only)")
     modes = parser.add_subparsers(dest="backend",required=True)
     local = modes.add_parser("local",help="Local GRIB2 files with response manifest sidecars")
     local.add_argument("--directory",required=True,type=Path)

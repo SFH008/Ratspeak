@@ -60,6 +60,12 @@ mod stored_attachment;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod maritime_export;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod maritime_chart;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod maritime_chart_library;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod maritime_imagery;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod maritime_library;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod maritime_signalk;
@@ -1291,6 +1297,20 @@ pub fn run() {
             stored_attachment::save_stored_attachment_native,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             maritime_export::save_maritime_forecast,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_chart::save_maritime_chart,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_chart_library::list_maritime_charts,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_chart_library::read_maritime_chart,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_chart_library::delete_maritime_chart,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_imagery::save_maritime_imagery,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_imagery::list_maritime_imagery,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            maritime_imagery::read_maritime_imagery,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             maritime_library::list_maritime_forecasts,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
